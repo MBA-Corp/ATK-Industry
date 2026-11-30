@@ -1,0 +1,210 @@
+﻿/* Editorial Cashier Drafts CSS — Strictly following docs/design/DESIGN-figma.md */
+.draft-cart-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 50px;
+  border: 1px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 480;
+  transition: background 0.15s, color 0.15s;
+}
+
+.draft-cart-link:hover {
+  background: #f4ecd6;
+}
+
+.draft-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 18px;
+  margin-top: 6px;
+  border-radius: 50px;
+  background: #000000;
+  border: 1px solid #000000;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 480;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.draft-empty-cta:hover {
+  background: #1f1d3d;
+  border-color: #1f1d3d;
+}
+
+.draft-list-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 480;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.draft-alert {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #efd4d4;
+  border: 1px solid #000000;
+  color: #000000;
+  font-size: 12.5px;
+  font-weight: 480;
+}
+
+.draft-context {
+  font-size: 12.5px;
+  font-weight: 340;
+  color: #000000;
+}
+
+.draft-status-note {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f4ecd6;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 480;
+}
+
+.drafts ul {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.drafts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 16px 0;
+  border-top: 1px solid #e6e6e6;
+}
+
+.drafts li h2 {
+  font-size: 15.5px;
+  font-weight: 540;
+  margin: 0;
+  color: #000000;
+  overflow-wrap: anywhere;
+}
+
+.drafts time {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: #000000;
+}
+
+.drafts details {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #000000;
+}
+
+.drafts summary {
+  cursor: pointer;
+  width: fit-content;
+  font-weight: 480;
+}
+
+.drafts details p {
+  margin-top: 4px;
+  font-weight: 340;
+  color: #000000;
+}
+
+.draft-action {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.draft-action strong {
+  font-size: 16px;
+  font-weight: 540;
+  letter-spacing: -0.03em;
+  color: #000000;
+}
+
+.draft-action button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 50px;
+  border: 1px solid #000000;
+  background: #000000;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 480;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.draft-action button:hover:not(:disabled) {
+  background: #1f1d3d;
+  border-color: #1f1d3d;
+}
+
+/* Draft note field inside basket — text-input per DESIGN-figma.md */
+.draft-input {
+  display: grid;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.draft-input span {
+  font-size: 12px;
+  font-weight: 540;
+  color: #000000;
+}
+
+.draft-input input {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid #e6e6e6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #000000;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 340;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.draft-input input:hover {
+  border-color: #000000;
+}
+
+.draft-input input:focus {
+  border-color: #000000;
+  box-shadow: 0 0 0 2px #000000;
+  outline: none;
+}
+
+@media (max-width: 650px) {
+  .drafts li {
+    flex-wrap: wrap;
+  }
+
+  .draft-action {
+    justify-items: start;
+  }
+}
