@@ -18,11 +18,11 @@ not implemented; Pending business validation = cannot be used as official accoun
 1. Foundation hardening — Implemented / Verified: dependency security patches, inactive-session
    rejection, Docker development setup, isolated MySQL/SQLite runner, formatting.
 2. Catalog import and valuation foundations — Implemented / Verified, commit f134390, PR #24.
-3. Jakarta date ranges and sales/purchase/product reports — Proposed.
-4. Partial returns, manual refunds, reversible cost snapshots — Proposed.
-5. Provisional margin, HPP and operating expenses — Proposed.
-6. Statistical safety stock, ROP, maximum stock — Proposed.
-7. Release regression, concurrency, security and operational review — Proposed.
+3. Daily sales reporting with Jakarta dates, SKU and unit grouping, CSV and RBAC — Implemented / Verified. Purchase reporting remains proposed.
+4. Partial returns, manual refunds, reversible cost snapshots — Implemented / Verified, fd9e1b0, PR #25.
+5. Provisional margin, periodic/perpetual HPP and audited operating expenses — Implemented / Verified. Explicit purchase freight, returns and discount source coverage and accounting approval remain pending.
+6. Provisional statistical safety stock, ROP, and soft overstock alerts — Implemented / Verified. Demand history and return treatment require business validation.
+7. Release verification automation and isolated migration/restore rehearsal — Implemented / Verified locally. Staging load, UAT, accounting source coverage and production approval remain open.
 
 Dependencies: reports must reconcile returns; valuation hooks must cover all stock
 movements before any financial result can be considered complete. Opening valuation
