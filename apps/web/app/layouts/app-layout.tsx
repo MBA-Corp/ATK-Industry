@@ -1,3 +1,4 @@
+import { CashierDashboard } from "~/features/cashier/cashier-dashboard";
 import { useState } from "react";
 import {
   Navigate,
@@ -113,6 +114,20 @@ export default function AppLayout() {
     } catch {
       notify("Belum dapat keluar dari akun. Silakan coba lagi.", "error");
     }
+  }
+
+  if (user.roles.includes("cashier") && !user.roles.includes("owner")) {
+    if (location.pathname.replace(/\/$/, "") !== "/dashboard") {
+      return <Navigate to="/dashboard" replace />;
+    }
+    return (
+      <CashierDashboard
+        key={user.id}
+        user={user}
+        onLogout={handleLogout}
+        loggingOut={logoutMutation.isPending}
+      />
+    );
   }
 
   return [

@@ -1,0 +1,1158 @@
+/* Editorial Cashier Design System strictly following docs/design/DESIGN-figma.md
+   Aligned 1:1 with Owner Dashboard (dashboard.css) desktop density & mobile drawer UX */
+.cashier {
+  --cash-ink: #000000;
+  --cash-canvas: #ffffff;
+  --cash-surface-soft: #f7f7f5;
+  --cash-hairline: #e6e6e6;
+  --cash-hairline-soft: #f1f1f1;
+  --cash-lime: #dceeb1;
+  --cash-lilac: #c5b0f4;
+  --cash-cream: #f4ecd6;
+  --cash-pink: #efd4d4;
+  --cash-mint: #c8e6cd;
+  --cash-coral: #f3c9b6;
+  --cash-navy: #1f1d3d;
+  --cash-success: #1ea64a;
+  display: flex;
+  min-height: 100vh;
+  background: #ffffff;
+  color: #000000;
+  font-family: "Geist Variable", sans-serif;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.cashier * {
+  box-sizing: border-box;
+}
+
+.cashier a,
+.cashier button,
+.cashier input,
+.cashier select,
+.cashier textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cashier button,
+.cashier a {
+  cursor: pointer;
+}
+
+.cashier button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+
+.cashier :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+
+:where(.cashier a) {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Sidebar — Identical geometry & tokens to Owner DashboardShell */
+.cash-rail {
+  width: 218px;
+  flex-shrink: 0;
+  padding: 20px 14px 16px;
+  border-right: 1px solid #e6e6e6;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  z-index: 50;
+}
+
+.cash-rail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.cash-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  padding: 0 6px;
+  color: #000000;
+}
+
+.cash-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #000000;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.cash-brand-light {
+  font-weight: 340;
+  margin-left: 2px;
+}
+
+.cash-nav-caption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  font-weight: 400;
+  color: #000000;
+  margin: 0 10px 8px;
+}
+
+.cash-nav {
+  display: grid;
+  gap: 3px;
+}
+
+.cash-nav > a {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 50px;
+  background: transparent;
+  color: #000000;
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: left;
+  transition: background 0.15s, font-weight 0.15s;
+}
+
+.cash-nav > a:hover {
+  background: #f7f7f5;
+  color: #000000;
+}
+
+.cash-nav > a[aria-current="page"] {
+  background: #dceeb1;
+  color: #000000;
+  font-weight: 540;
+}
+
+.cash-nav-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 50px;
+  background: #f7f7f5;
+  border: 1px solid #e6e6e6;
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 480;
+  line-height: 1;
+}
+
+.cash-nav-badge.is-active {
+  background: #000000;
+  border-color: #000000;
+  color: #ffffff;
+}
+
+.cash-rail-bottom {
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+.cash-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #e6e6e6;
+  padding-top: 14px;
+}
+
+.cash-avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 540;
+  letter-spacing: 0.5px;
+  border-radius: 9999px;
+  background: #f4ecd6;
+  color: #000000;
+  border: 1px solid #e6e6e6;
+}
+
+.cash-account-name {
+  min-width: 0;
+  flex: 1;
+}
+
+.cash-account-name strong,
+.cash-account-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cash-account-name strong {
+  font-size: 12.5px;
+  font-weight: 540;
+  color: #000000;
+}
+
+.cash-account-name small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #000000;
+  margin-top: 1px;
+}
+
+/* Circular icon button per DESIGN-figma.md button-icon-circular */
+.cash-icon-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  color: #000000;
+  background: #f7f7f5;
+  border: 1px solid transparent;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cash-icon-button:hover:not(:disabled) {
+  background: #000000;
+  color: #ffffff;
+}
+
+.cash-mobile-toggle,
+.cash-mobile-close,
+.cash-sidebar-backdrop {
+  display: none;
+}
+
+/* Main Column & Sticky Topbar (top-nav) */
+.cash-main {
+  min-width: 0;
+  flex: 1;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.cash-top {
+  min-height: 50px;
+  padding: 6px 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #e6e6e6;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.cash-breadcrumb,
+.cash-trail,
+.cash-top-actions,
+.cash-section-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cash-trail {
+  color: #000000;
+  font-size: 12.5px;
+  font-weight: 340;
+}
+
+.cash-trail a {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cash-trail a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cash-trail strong {
+  color: #000000;
+  font-weight: 540;
+}
+
+.cash-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #000000;
+  background: #c8e6cd;
+  border: 1px solid #c8e6cd;
+  border-radius: 50px;
+  padding: 5px 10px;
+}
+
+.cash-status-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #1ea64a;
+}
+
+.cash-section-link {
+  min-height: 32px;
+  padding: 4px 12px;
+  color: #000000;
+  background: #ffffff;
+  border: 1px solid #e6e6e6;
+  border-radius: 50px;
+  font-size: 12px;
+  font-weight: 480;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.cash-section-link:hover {
+  background: #f7f7f5;
+  border-color: #000000;
+}
+
+.cash-top .cash-mobile-toggle {
+  width: 38px;
+  height: 38px;
+}
+
+.cash-body {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cash-content {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px 24px 26px;
+  flex: 1;
+}
+
+/* Footer per DESIGN-figma.md */
+.cash-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid #e6e6e6;
+  background: #ffffff;
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* Page Heading — Identical Editorial Hairline Cadence to Owner Dashboard */
+.cash-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-block: 4px 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #000000;
+}
+
+.cash-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #000000;
+  font-weight: 400;
+  margin-bottom: 6px;
+}
+
+.cash-title h1 {
+  font-size: clamp(24px, 2.3vw, 34px);
+  font-weight: 480;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: #000000;
+}
+
+.cash-title > div > p:last-child {
+  font-size: 12.5px;
+  font-weight: 340;
+  color: #000000;
+  margin-top: 5px;
+}
+
+.cash-date-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid #e6e6e6;
+  border-radius: 50px;
+  background: #f7f7f5;
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* KPI Stat Cards — Color-Block Pattern matching Owner Dashboard */
+.cash-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.cash-stat {
+  padding: 15px 16px 14px;
+  border-radius: 18px;
+  background: #f7f7f5;
+  border: 1px solid #e6e6e6;
+  display: flex;
+  flex-direction: column;
+  color: #000000;
+}
+
+.cash-stat.lime {
+  background: #dceeb1;
+  border-color: transparent;
+}
+
+.cash-stat.cream {
+  background: #f4ecd6;
+  border-color: transparent;
+}
+
+.cash-stat-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cash-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #000000;
+}
+
+.cash-stat-label {
+  font-size: 12.5px;
+  font-weight: 540;
+  color: #000000;
+}
+
+.cash-stat-value {
+  display: block;
+  font-size: clamp(19px, 1.65vw, 25px);
+  font-weight: 540;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+  margin-top: 10px;
+  color: #000000;
+}
+
+.cash-stat > p {
+  font-size: 11.5px;
+  font-weight: 340;
+  color: #000000;
+  margin-top: 4px;
+}
+
+/* Main Cashier Split Workspace */
+.cash-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 340px);
+  gap: 16px;
+  align-items: start;
+}
+
+/* Standard Editorial Panel (pricing-card token) */
+.cash-panel {
+  border: 1px solid #e6e6e6;
+  background: #ffffff;
+  border-radius: 18px;
+  padding: 18px;
+  min-width: 0;
+  scroll-margin-top: 66px;
+}
+
+.cash-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cash-panel h2 {
+  font-size: 16.5px;
+  font-weight: 540;
+  letter-spacing: -0.2px;
+  color: #000000;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cash-panel-heading p {
+  font-size: 12px;
+  font-weight: 340;
+  color: #000000;
+  margin-top: 3px;
+}
+
+.cash-count-pill {
+  padding: 4px 10px;
+  border: 1px solid #e6e6e6;
+  background: #f7f7f5;
+  border-radius: 50px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #000000;
+  white-space: nowrap;
+}
+
+/* Search Input — text-input / text-input-focused */
+.cash-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 14px;
+  color: #000000;
+}
+
+.cash-search input {
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 340;
+  color: #000000;
+}
+
+.cash-search input::placeholder {
+  color: #000000;
+  opacity: 0.55;
+}
+
+/* Category Tabs — pricing-tab-default & pricing-tab-selected */
+.cash-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0 16px;
+}
+
+.cash-tabs button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: 50px;
+  border: 1px solid #e6e6e6;
+  background: #ffffff;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 480;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.cash-tabs button:hover:not([aria-pressed="true"]) {
+  background: #f7f7f5;
+  border-color: #000000;
+}
+
+.cash-tabs button[aria-pressed="true"] {
+  background: #000000;
+  border-color: #000000;
+  color: #ffffff;
+}
+
+.cash-catalog-state {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 340;
+  color: #000000;
+}
+
+.cash-catalog-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: #efd4d4;
+  border: 1px solid #000000;
+  color: #000000;
+  text-align: center;
+}
+
+.cash-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 16px;
+  border-radius: 50px;
+  border: 1px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 480;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cash-retry-btn:hover {
+  background: #000000;
+  color: #ffffff;
+}
+
+/* Product Cards — template-card + block-* pastels */
+.cash-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(156px, 100%), 1fr));
+  gap: 10px;
+}
+
+.cash-product {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  border: 1px solid #e6e6e6;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #000000;
+  padding: 10px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.cash-product:hover:enabled {
+  border-color: #000000;
+  background: #f7f7f5;
+}
+
+.cash-product.is-selected {
+  border-color: #000000;
+}
+
+.cash-art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  height: 92px;
+  border-radius: 8px;
+  background: #f4ecd6;
+  color: #000000;
+}
+
+.cash-art.tone-1 {
+  background: #c5b0f4;
+  color: #000000;
+}
+
+.cash-art.tone-2 {
+  background: #c8e6cd;
+  color: #000000;
+}
+
+.cash-art.tone-3 {
+  background: #f3c9b6;
+  color: #000000;
+}
+
+.cash-art svg {
+  transform: rotate(-10deg);
+  margin-top: 8px;
+}
+
+.cash-art small {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #000000;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 50px;
+  padding: 3px 6px;
+}
+
+.cash-in-cart {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 540;
+  line-height: 1;
+  color: #ffffff;
+  background: #000000;
+  border-radius: 50px;
+  padding: 3px 7px;
+}
+
+.cash-product > strong {
+  font-size: 12.5px;
+  font-weight: 540;
+  color: #000000;
+  margin: 10px 2px 3px;
+  line-height: 1.3;
+}
+
+.cash-product > small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: #000000;
+  margin: 0 2px 10px;
+}
+
+.cash-price {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #f1f1f1;
+  font-size: 13px;
+  font-weight: 540;
+  color: #000000;
+}
+
+.cash-add-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: #f7f7f5;
+  border: 1px solid #e6e6e6;
+  color: #000000;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.cash-product:hover:enabled .cash-add-icon {
+  background: #000000;
+  border-color: #000000;
+  color: #ffffff;
+}
+
+/* Active Basket Panel */
+.cash-basket {
+  position: sticky;
+  top: 66px;
+}
+
+.cash-basket-heading {
+  border-bottom: 1px solid #e6e6e6;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+}
+
+.cash-empty {
+  min-height: 168px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  padding: 18px 8px;
+}
+
+.cash-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background: #f7f7f5;
+  border: 1px solid #e6e6e6;
+  color: #000000;
+  margin-bottom: 4px;
+}
+
+.cash-empty strong {
+  font-size: 13.5px;
+  font-weight: 540;
+  color: #000000;
+}
+
+.cash-empty span {
+  font-size: 12px;
+  font-weight: 340;
+  color: #000000;
+}
+
+.cash-basket ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.cash-basket li {
+  padding: 11px 0;
+  border-bottom: 1px solid #f1f1f1;
+}
+
+.cash-basket-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cash-basket-item-top strong {
+  font-size: 12.5px;
+  font-weight: 540;
+  color: #000000;
+  line-height: 1.3;
+}
+
+.cash-basket-item-top b {
+  font-size: 12.5px;
+  font-weight: 540;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.cash-basket-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 11.5px;
+  font-weight: 340;
+  color: #000000;
+}
+
+.cash-qty-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cash-qty-control button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid #e6e6e6;
+  background: #f7f7f5;
+  color: #000000;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.cash-qty-control button:hover:not(:disabled) {
+  background: #000000;
+  border-color: #000000;
+  color: #ffffff;
+}
+
+.cash-qty-value {
+  min-width: 18px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 540;
+  color: #000000;
+}
+
+.cash-basket footer {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #e6e6e6;
+  display: grid;
+  gap: 10px;
+}
+
+.cash-total-box {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f7f7f5;
+  border: 1px solid #e6e6e6;
+  color: #000000;
+}
+
+.cash-total-box.is-filled {
+  background: #dceeb1;
+  border-color: transparent;
+}
+
+.cash-total-box span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #000000;
+}
+
+.cash-total-box strong {
+  font-size: 21px;
+  font-weight: 540;
+  letter-spacing: -0.04em;
+  color: #000000;
+}
+
+/* Primary & Secondary Pill CTAs per DESIGN-figma.md */
+.cash-primary-btn,
+.cash-secondary {
+  width: 100%;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 50px;
+  padding: 8px 18px;
+  font-size: 12.5px;
+  font-weight: 480;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.cash-primary-btn {
+  background: #000000;
+  border: 1px solid #000000;
+  color: #ffffff;
+}
+
+.cash-primary-btn:hover:not(:disabled) {
+  background: #1f1d3d;
+  border-color: #1f1d3d;
+}
+
+.cash-secondary {
+  background: #ffffff;
+  border: 1px solid #000000;
+  color: #000000;
+}
+
+.cash-secondary:hover:not(:disabled) {
+  background: #f4ecd6;
+}
+
+/* Responsive Breakpoints — Matching Owner Dashboard */
+@media (max-width: 1150px) {
+  .cash-rail {
+    width: 204px;
+    padding-inline: 12px;
+  }
+
+  .cash-content,
+  .cash-top,
+  .cash-footer {
+    padding-inline: 18px;
+  }
+
+  .cash-work {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
+    gap: 14px;
+  }
+}
+
+@media (max-width: 960px) {
+  .cash-work {
+    grid-template-columns: 1fr;
+  }
+
+  .cash-basket {
+    position: static;
+  }
+}
+
+/* Mobile & Small Tablet: Slide-over Drawer from Left (Identical to Owner Dashboard) */
+@media (max-width: 820px) {
+  .cashier {
+    flex-direction: column;
+  }
+
+  .cash-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 80;
+    animation: cash-fade-backdrop 0.2s ease-out;
+  }
+
+  .cash-rail {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(286px, 84vw);
+    height: 100dvh;
+    padding: 22px 18px;
+    border-right: 1px solid #000000;
+    background: #ffffff;
+    z-index: 90;
+    transform: translateX(-105%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.24s;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+  }
+
+  .cash-rail.is-open {
+    transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .cash-rail-header {
+    margin-bottom: 24px;
+  }
+
+  .cash-mobile-close,
+  .cash-mobile-toggle {
+    display: inline-flex;
+  }
+
+  .cash-nav {
+    gap: 6px;
+  }
+
+  .cash-nav > a {
+    min-height: 42px;
+    font-size: 13.5px;
+    padding: 9px 14px;
+  }
+
+  .cash-top {
+    min-height: 56px;
+    padding: 8px 16px;
+  }
+
+  .cash-trail > :is(a, svg) {
+    display: none;
+  }
+
+  .cash-content {
+    padding: 18px 16px 28px;
+  }
+
+  .cash-title {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 16px;
+    margin-bottom: 18px;
+  }
+
+  .cash-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .cash-panel {
+    padding: 16px;
+  }
+
+  .cash-footer {
+    padding: 16px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 600px) {
+  .cash-stats {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .cash-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cash-section-link {
+    display: none;
+  }
+}
+
+@keyframes cash-fade-backdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cashier * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
