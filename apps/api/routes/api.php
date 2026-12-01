@@ -94,6 +94,11 @@ Route::prefix('v1')->group(function () {
         );
 
         Route::get(
+            '/inventory/movements',
+            [InventoryController::class, 'allMovements']
+        );
+
+        Route::get(
             '/inventory/{productId}',
             [InventoryController::class, 'show']
         );
@@ -201,6 +206,6 @@ Route::prefix('v1')->group(function () {
             'show',
         ]);
         Route::get('/terminals', [TerminalController::class, 'index']);
-        Route::post('/terminals', [TerminalController::class, 'store']);
+        Route::post('/terminals', [TerminalController::class, 'store'])->middleware('permission:terminal.create');
     });
 });

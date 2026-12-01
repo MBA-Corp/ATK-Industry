@@ -544,9 +544,6 @@ export default function Products() {
           kelebihan penumpukan barang di gudang (dapat disesuaikan di menu Persediaan).
         </p>
       </section>
-      <p className="products-data-note">
-        Data produk ini bersifat ilustrasi dan belum tersimpan di database.
-      </p>
     </div>
   );
 }

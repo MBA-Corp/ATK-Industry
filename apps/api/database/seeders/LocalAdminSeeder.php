@@ -22,5 +22,14 @@ class LocalAdminSeeder extends Seeder
 
         $owner = Role::firstOrCreate(['code' => 'owner'], ['name' => 'Owner']);
         $user->roles()->syncWithoutDetaching([$owner->id]);
+
+        $cashierUser = User::firstOrCreate(['username' => 'kasir'], [
+            'name' => 'Kasir',
+            'password' => 'kasir',
+            'is_active' => true,
+        ]);
+
+        $cashier = Role::firstOrCreate(['code' => 'cashier'], ['name' => 'Kasir']);
+        $cashierUser->roles()->syncWithoutDetaching([$cashier->id]);
     }
 }

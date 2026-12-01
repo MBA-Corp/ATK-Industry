@@ -129,3 +129,16 @@ export async function apiJson<T>(
 
   return payload as T;
 }
+
+/** Ambil semua halaman dari endpoint daftar yang mengembalikan `meta.last_page`. */
+export async function apiAllPages<T>(path: string): Promise<T[]> {
+  const rows: T[] = [];
+  const separator = path.includes("?") ? "&" : "?";
+  for (let page = 1; ; page++) {
+    const data = await apiJson<{ data: T[]; meta: { last_page: number } }>(
+      `${path}${separator}per_page=100&page=${page}`,
+    );
+    rows.push(...data.data);
+    if (page >= data.meta.last_page) return rows;
+  }
+}
