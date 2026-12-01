@@ -36,8 +36,11 @@ class RbacTest extends TestCase
             $this->assertTrue($cashier->hasPermission($code), $code);
         }
         $this->assertFalse($cashier->hasPermission('company_profile.update'));
-        $this->assertTrue($owner->hasPermission('purchase.invoice.view'));
-        $this->assertTrue($owner->hasPermission('company_profile.update'));
+        foreach (['purchase.invoice.view', 'report.sales.view', 'report.profit.view', 'inventory.planning.view', 'company_profile.update'] as $code) {
+            $this->assertTrue($owner->hasPermission($code), $code);
+        }
+        $this->assertFalse($owner->hasPermission('expense.manage'));
+        $this->assertFalse($owner->hasPermission('inventory.planning.manage'));
         $this->assertFalse($owner->hasPermission('product.create'));
         $this->assertFalse($owner->hasPermission('sale.create'));
     }

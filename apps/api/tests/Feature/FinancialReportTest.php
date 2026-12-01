@@ -19,8 +19,8 @@ class FinancialReportTest extends TestCase
     public function test_historical_cost_return_and_expense_feed_perpetual_profit_once(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(17, 0));
-        [$owner, $product, $unit, $sale] = $this->retailFixture('3', 200);
-        $this->actingAs($owner);
+        [$cashier, $product, $unit, $sale] = $this->retailFixture('3', 200);
+        $this->actingAs($cashier);
         $unit->update(['selling_price' => 10000]);
         $this->postJson("/api/v1/sales/{$sale->id}/returns", [
             'idempotency_key' => (string) Str::uuid(), 'reason' => 'Synthetic return',
@@ -50,13 +50,13 @@ class FinancialReportTest extends TestCase
     public function test_missing_cost_and_late_interleaved_records_leave_unavailable_values_null(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(17, 0));
-        [$owner, $product, , $sale] = $this->retailFixture();
+        [$cashier, $product, , $sale] = $this->retailFixture();
         DB::table('sale_items')->where('sale_id', $sale->id)->update(['cost_total' => null]);
         $movements = app(ApplyStockMovementAction::class);
         $movements->execute($product->id, 'OPENING', 'SYNTHETIC', 2, '1', occurredAt: now()->addDays(2), incomingValue: '50');
         $movements->execute($product->id, 'OPENING', 'SYNTHETIC', 3, '1', occurredAt: now(), incomingValue: '80');
 
-        $this->actingAs($owner)->getJson('/api/v1/reports/profit-loss'.self::RANGE)->assertOk()
+        $this->actingAs($cashier)->getJson('/api/v1/reports/profit-loss'.self::RANGE)->assertOk()
             ->assertJsonPath('data.net_sales', '303')
             ->assertJsonPath('data.hpp', null)
             ->assertJsonPath('data.closing_inventory', null)
@@ -68,9 +68,9 @@ class FinancialReportTest extends TestCase
     public function test_expense_creation_idempotency_revision_conflict_and_void_are_auditable(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(17, 0));
-        [$owner] = $this->retailFixture();
+        [$cashier] = $this->retailFixture();
         $payload = $this->expense();
-        $this->actingAs($owner);
+        $this->actingAs($cashier);
         $id = $this->postJson('/api/v1/expenses', $payload)->assertOk()->json('data.id');
         $this->postJson('/api/v1/expenses', $payload)->assertOk()->assertJsonPath('data.id', $id);
         $this->postJson('/api/v1/expenses', array_replace($payload, ['amount' => 55]))->assertConflict();
@@ -81,7 +81,7 @@ class FinancialReportTest extends TestCase
         $this->patchJson($path, ['version' => 3, 'amount' => 10])->assertUnprocessable();
         $this->getJson($path.'/history')->assertOk()->assertJsonPath('total', 3)
             ->assertJsonPath('data.0.amount', '50')->assertJsonPath('data.1.amount', '70')
-            ->assertJsonPath('data.2.actor_id', $owner->id);
+            ->assertJsonPath('data.2.actor_id', $cashier->id);
         $this->getJson('/api/v1/reports/profit-loss'.self::RANGE)->assertOk()
             ->assertJsonPath('data.operating_expenses', '0');
     }

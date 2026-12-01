@@ -19,7 +19,7 @@ trait RetailFixture
     {
         $this->seed(RbacSeeder::class);
         $user = User::factory()->create();
-        $user->roles()->attach(Role::where('code', 'owner')->firstOrFail());
+        $user->roles()->attach(Role::where('code', 'cashier')->firstOrFail());
         $product = Product::create(['sku' => 'SYNTHETIC-RETAIL', 'name' => 'Synthetic product']);
         $unit = Unit::create(['code' => 'PCS', 'name' => 'Piece', 'is_active' => true]);
         $pu = $product->productUnits()->create(['unit_id' => $unit->id, 'conversion_to_base' => '1',

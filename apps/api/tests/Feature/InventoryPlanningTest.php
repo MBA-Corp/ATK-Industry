@@ -19,14 +19,14 @@ class InventoryPlanningTest extends TestCase
     public function test_rop_uses_completed_days_zeros_original_units_and_population_deviation(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 22)->setTime(17, 0, 0));
-        [$owner, $product, $unit, $sale] = $this->retailFixture('2', 200);
+        [$cashier, $product, $unit, $sale] = $this->retailFixture('2', 200);
         $this->travel(2)->days();
         $otherSale = app(CreateSaleAction::class)->execute([
             'terminal_id' => $sale->terminal_id,
             'items' => [['product_unit_id' => $unit->id, 'quantity' => '4']],
             'payments' => [['payment_method' => 'CASH', 'amount' => 800]],
-        ], $owner->id);
-        $this->actingAs($owner)->postJson("/api/v1/sales/{$otherSale->id}/returns", [
+        ], $cashier->id);
+        $this->actingAs($cashier)->postJson("/api/v1/sales/{$otherSale->id}/returns", [
             'idempotency_key' => (string) Str::uuid(), 'reason' => 'Synthetic damage',
             'items' => [['sale_item_id' => $otherSale->items->first()->id, 'quantity' => '1', 'condition' => 'damaged']],
         ])->assertOk();
@@ -35,7 +35,7 @@ class InventoryPlanningTest extends TestCase
             'terminal_id' => $sale->terminal_id,
             'items' => [['product_unit_id' => $unit->id, 'quantity' => '1']],
             'payments' => [['payment_method' => 'CASH', 'amount' => 200]],
-        ], $owner->id);
+        ], $cashier->id);
         $path = "/api/v1/inventory/{$product->id}/planning";
         $this->putJson($path, $this->policy())->assertOk();
         $this->getJson($path)->assertOk()->assertJsonPath('data.observed_days', 3)
@@ -58,9 +58,9 @@ class InventoryPlanningTest extends TestCase
     public function test_insufficient_history_falls_back_only_to_a_configured_minimum(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(17, 0, 0));
-        [$owner, $product] = $this->retailFixture();
+        [$cashier, $product] = $this->retailFixture();
         $path = "/api/v1/inventory/{$product->id}/planning";
-        $this->actingAs($owner)->getJson($path)->assertOk()
+        $this->actingAs($cashier)->getJson($path)->assertOk()
             ->assertJsonPath('data.method', 'insufficient_data')->assertJsonPath('data.reorder_point_base', null);
         $this->putJson($path, array_replace($this->policy(), [
             'history_from' => '2026-11-26', 'minimum_stock' => '8', 'maximum_stock' => '10',
@@ -83,9 +83,9 @@ class InventoryPlanningTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson('/api/v1/inventory/reorder-alerts')->assertForbidden();
         $this->putJson('/api/v1/inventory/1/planning', $this->policy())->assertForbidden();
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(17, 0, 0));
-        [$owner, $product] = $this->retailFixture();
+        [$cashier, $product] = $this->retailFixture();
         Product::create(['sku' => 'SYNTHETIC-NEXT', 'name' => 'Next product']);
-        $this->actingAs($owner)->getJson('/api/v1/inventory/reorder-alerts?kind=overstock&per_page=1')
+        $this->actingAs($cashier)->getJson('/api/v1/inventory/reorder-alerts?kind=overstock&per_page=1')
             ->assertOk()->assertJsonPath('data', [])->assertJsonPath('next_after_product_id', $product->id);
         $this->getJson('/api/v1/inventory/reorder-alerts?kind=overstock&after_product_id='.$product->id)
             ->assertOk()->assertJsonPath('data', [])->assertJsonPath('next_after_product_id', null);
@@ -102,10 +102,10 @@ class InventoryPlanningTest extends TestCase
 
     public function test_catalog_update_cannot_relabel_existing_base_stock_or_ledger(): void
     {
-        [$owner, $product, $pcs] = $this->retailFixture();
+        [$cashier, $product, $pcs] = $this->retailFixture();
         $box = Unit::create(['code' => 'BOX', 'name' => 'Box', 'is_active' => true]);
 
-        $this->actingAs($owner)->patchJson("/api/v1/products/{$product->id}", [
+        $this->actingAs($cashier)->patchJson("/api/v1/products/{$product->id}", [
             'units' => [
                 ['id' => $pcs->id, 'unit_id' => $pcs->unit_id, 'conversion_to_base' => '0.1', 'selling_price' => 101, 'is_base' => false],
                 ['unit_id' => $box->id, 'conversion_to_base' => '1', 'selling_price' => 1010, 'is_base' => true],

@@ -126,8 +126,9 @@ class RbacSeeder extends Seeder
             ->whereIn('code', ['manager', 'supervisor'])
             ->delete();
 
+        // Owner memantau: semua izin *.view (laporan, perencanaan, faktur) + profil perusahaan.
         $this->syncRolePermissions('owner', [
-            'purchase.invoice.view',
+            ...array_filter(array_column($permissions, 'code'), fn (string $code) => str_ends_with($code, '.view')),
             'company_profile.update',
         ]);
         $this->syncRolePermissions(
