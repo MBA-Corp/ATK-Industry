@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Banknote,
@@ -105,6 +105,35 @@ export function Payment({
     received >= cashDue &&
     (method === "cash" || confirmed) &&
     (method !== "split" || (qris > 0 && qris < total));
+  // Alasan tombol terkunci, agar kasir tahu langkah yang kurang.
+  const blocker = !catalogReady
+    ? "Katalog produk masih dimuat."
+    : stockConflict
+      ? "Jumlah pesanan melebihi stok."
+      : typeof terminalId !== "number"
+        ? terminalUuid
+          ? "Data terminal tidak lengkap. Muat ulang halaman."
+          : choices.length
+          ? "Pilih terminal kasir."
+          : "Daftarkan terminal kasir terlebih dahulu."
+        : method === "split" && !(qris > 0 && qris < total)
+          ? "Isi nominal QRIS (lebih kecil dari total)."
+          : !Number.isSafeInteger(received) || received < cashDue
+            ? "Isi uang tunai diterima minimal sebesar tagihan tunai."
+            : method !== "cash" && !confirmed
+              ? "Centang konfirmasi bahwa dana QRIS sudah diterima."
+              : "";
+  const register = useMutation({
+    mutationFn: () =>
+      apiJson("/api/v1/terminals", {
+        method: "POST",
+        body: JSON.stringify({
+          terminal_uuid: crypto.randomUUID(),
+          name: "Kasir Utama",
+        }),
+      }),
+    onSuccess: () => terminals.refetch(),
+  });
   function complete(sale: Sale, returned: number) {
     setReceipt({ sale, change: returned });
     sessionStorage.removeItem(key);
@@ -346,7 +375,27 @@ export function Payment({
               ) : (
                 terminals.isSuccess &&
                 !choices.length && (
-                  <p className="pay-inline-note">Belum ada terminal aktif.</p>
+                  <div className="pay-inline-note">
+                    <p>Belum ada terminal aktif.</p>
+                    <button
+                      type="button"
+                      className="cash-retry-btn"
+                      disabled={register.isPending}
+                      onClick={() => register.mutate()}
+                    >
+                      {register.isPending
+                        ? "Mendaftarkan…"
+                        : "Daftarkan terminal ini"}
+                    </button>
+                    {register.isError && (
+                      <p role="alert">
+                        {register.error instanceof ApiError &&
+                        register.error.status === 403
+                          ? "Akun ini tidak punya izin mendaftarkan terminal."
+                          : "Terminal gagal didaftarkan. Coba lagi."}
+                      </p>
+                    )}
+                  </div>
                 )
               )}
               {method === "split" && (
@@ -473,6 +522,11 @@ export function Payment({
                   ? "Periksa status pembayaran"
                   : "Selesaikan pembayaran"}
             </button>
+            {!busy && !pending && blocker && (
+              <p className="pay-inline-note" role="status">
+                {blocker}
+              </p>
+            )}
           </section>
         </div>
       )}

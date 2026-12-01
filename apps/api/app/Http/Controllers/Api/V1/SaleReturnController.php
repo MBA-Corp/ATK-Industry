@@ -24,6 +24,15 @@ class SaleReturnController extends Controller
         }
     }
 
+    /** Daftar retur satu transaksi, agar kasir bisa melihat sisa qty & refund yang belum dicatat. */
+    public function index(int $saleId): JsonResponse
+    {
+        abort_unless(DB::table('sales')->where('id', $saleId)->exists(), 404);
+
+        return response()->json(['data' => DB::table('sale_returns')->where('sale_id', $saleId)->orderBy('id')
+            ->pluck('id')->map(fn (int $id) => $this->show($id)->getData()->data)->all()]);
+    }
+
     public function show(int $returnId): JsonResponse
     {
         $return = DB::table('sale_returns')->where('id', $returnId)->first([

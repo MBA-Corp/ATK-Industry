@@ -3,6 +3,7 @@
 Active authentication plus sale.return permission:
 - POST /api/v1/sales/{saleId}/returns
 - GET /api/v1/sale-returns/{returnId} (receipt/detail, original sale number and item snapshots)
+- GET /api/v1/sales/{saleId}/returns (all returns of one sale, same shape as the detail; used by the cashier UI to show remaining returnable quantity and unrecorded refunds)
 
 Create JSON: idempotency_key UUID, reason (max 255), optional replacement_sale_id,
 items [{sale_item_id, quantity (decimal string, six places), condition:

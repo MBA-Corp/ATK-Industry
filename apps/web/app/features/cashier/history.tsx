@@ -12,6 +12,7 @@ import {
 import { ApiError, apiJson } from "~/lib/api";
 import type { CurrentUser } from "~/features/auth/auth.types";
 import { money } from "./catalog";
+import { SaleReturnPanel, useSaleReturns } from "./sale-return";
 import "./history.css";
 
 type Row = {
@@ -154,13 +155,20 @@ function Detail({
   const q = useReceipt(user.id, id, example);
   const r = example ?? q.data;
   const [editing, setEditing] = useState(false);
+  const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState("");
+  const completed = !!r && r.status === "COMPLETED" && !r.cancellation;
+  const canReturn =
+    !example && completed && user.permissions.includes("sale.return");
+  const returns = useSaleReturns(id, canReturn);
+  // Backend menolak pembatalan penuh setelah ada retur (stok tidak boleh kembali dua kali).
+  const hasReturns = !!returns.data?.length;
   const allowed =
-    !!r &&
-    r.status === "COMPLETED" &&
-    !r.cancellation &&
+    completed &&
+    !hasReturns &&
     (!!example || user.permissions.includes("sale.cancel"));
-  const correcting = editing && allowed;
+  const returnMode = returning && canReturn;
+  const correcting = (editing && allowed) || returnMode;
   const cancel = useMutation({
     retry: false,
     mutationFn: async (note: string) => {
@@ -213,7 +221,14 @@ function Detail({
         type="button"
         className="hist-back"
         disabled={cancel.isPending}
-        onClick={correcting ? () => setEditing(false) : onBack}
+        onClick={
+          correcting
+            ? () => {
+                setEditing(false);
+                setReturning(false);
+              }
+            : onBack
+        }
       >
         <ArrowLeft size={15} />{" "}
         {correcting ? "Kembali ke detail struk" : "Kembali ke riwayat"}
@@ -222,10 +237,11 @@ function Detail({
         <header className="cash-title">
           <div>
             <p className="cash-eyebrow">KOREKSI TRANSAKSI</p>
-            <h1>Koreksi transaksi</h1>
+            <h1>{returnMode ? "Retur barang" : "Koreksi transaksi"}</h1>
             <p>
-              Pembatalan akan mengembalikan seluruh item transaksi ke persediaan
-              toko.
+              {returnMode
+                ? "Catat barang yang dikembalikan pelanggan dan uang yang dikembalikan."
+                : "Pembatalan akan mengembalikan seluruh item transaksi ke persediaan toko."}
             </p>
           </div>
         </header>
@@ -335,14 +351,29 @@ function Detail({
                       setEditing(true);
                     }}
                   >
-                    Koreksi transaksi
+                    Batalkan transaksi
+                  </button>
+                )}
+                {canReturn && (
+                  <button
+                    type="button"
+                    className="hist-correct-link"
+                    onClick={() => setReturning(true)}
+                  >
+                    {hasReturns ? "Lihat / tambah retur" : "Retur barang"}
                   </button>
                 )}
               </div>
             )}
           </article>
         )}
-        {correcting && (
+        {returnMode && (
+          <SaleReturnPanel
+            saleId={id}
+            canRefund={user.permissions.includes("refund.record")}
+          />
+        )}
+        {correcting && !returnMode && (
           <form
             className="cash-panel hist-cancel-form"
             onSubmit={(e) => {

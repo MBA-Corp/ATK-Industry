@@ -10,6 +10,7 @@ class TerminalResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'id' => $this->id,
             'terminal_uuid' => $this->terminal_uuid,
             'name' => $this->name,
             'device_name' => $this->device_name,

@@ -41,6 +41,21 @@ class SaleReturnTest extends TestCase
         $this->postJson("/api/v1/sales/{$sale->id}/cancel", ['reason' => 'Attempt double reversal'])->assertUnprocessable();
     }
 
+    public function test_sale_returns_are_listed_with_refund_status(): void
+    {
+        [$user, , , $sale] = $this->retailFixture();
+        $this->actingAs($user);
+        $this->getJson("/api/v1/sales/{$sale->id}/returns")->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson("/api/v1/sales/{$sale->id}/returns", $this->payload($sale->items->first()->id))->assertOk();
+
+        $this->getJson("/api/v1/sales/{$sale->id}/returns")->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.refund_status', 'AWAITING_MANUAL_RECORD')
+            ->assertJsonPath('data.0.items.0.sale_item_id', $sale->items->first()->id);
+        $this->getJson('/api/v1/sales/999999/returns')->assertNotFound();
+        $this->actingAs(User::factory()->create())->getJson("/api/v1/sales/{$sale->id}/returns")->assertForbidden();
+    }
+
     public function test_damaged_return_does_not_restock_and_overreturn_rolls_back(): void
     {
         [$user, $product, $pu, $sale] = $this->retailFixture();

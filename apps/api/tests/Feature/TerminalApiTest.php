@@ -41,7 +41,7 @@ class TerminalApiTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Terminal::create([
+        $terminal = Terminal::create([
             'terminal_uuid' => Str::uuid()->toString(),
             'name' => 'Kasir Utama',
             'device_name' => 'POS-01',
@@ -54,6 +54,8 @@ class TerminalApiTest extends TestCase
         $response
             ->assertOk()
             ->assertJsonCount(1, 'data')
+            // POST /sales butuh terminal_id, jadi kasir harus bisa membaca id ini.
+            ->assertJsonPath('data.0.id', $terminal->id)
             ->assertJsonPath(
                 'data.0.name',
                 'Kasir Utama'
