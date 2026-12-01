@@ -216,6 +216,7 @@ Route::prefix('v1')->group(function () {
             [UnitController::class, 'update']
         )->middleware('permission:unit.update');
 
+        Route::get('/catalog/scan-lookup', [ProductController::class, 'scanLookup']);
         Route::get('/products', [ProductController::class, 'index']);
 
         Route::post(

@@ -8,6 +8,7 @@ use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Models\ProductBarcode;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -175,6 +176,35 @@ class ProductController extends Controller
         }
 
         return new ProductResource($product);
+    }
+
+    /**
+     * Resolusi hasil scan: barcode terdaftar dulu, lalu SKU persis (barcode internal = Code 128 dari SKU).
+     * Tidak membuat produk, stok, atau transaksi.
+     */
+    public function scanLookup(Request $request): JsonResponse
+    {
+        $code = trim($request->validate(['code' => ['required', 'string', 'max:255']])['code']);
+        $barcode = ProductBarcode::query()->where('barcode', $code)->first();
+        $product = $barcode !== null
+            ? Product::find($barcode->product_id)
+            : Product::query()->where('sku', $code)->first();
+
+        if ($product === null) {
+            return response()->json(['data' => ['status' => 'not_found', 'scanned_code' => $code]]);
+        }
+
+        $product->load(['category:id,name', 'productUnits.unit:id,code,name', 'barcodes']);
+        $unitId = $barcode?->product_unit_id
+            ?? $product->productUnits->first(fn ($unit) => $unit->is_base && $unit->is_active)?->id;
+
+        return response()->json(['data' => [
+            'status' => 'found',
+            'scanned_code' => $code,
+            'matched_by' => $barcode !== null ? 'barcode' : 'sku',
+            'product_unit_id' => $unitId,
+            'product' => new ProductResource($product),
+        ]]);
     }
 
     public function show(int $productId): ProductResource

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { ChevronRight, Package, Plus, Search, Trash2 } from "lucide-react";
+import { useSearchParams } from "react-router";
 import { useToast } from "~/components/toast-provider";
 import {
   baseUnit,
@@ -71,8 +72,22 @@ export function CatalogAdmin() {
 
 function ProductsTab() {
   const products = useOpsProducts();
+  const [params, setParams] = useSearchParams();
   const [term, setTerm] = useState("");
-  const [editing, setEditing] = useState<Product | "new" | null>(null);
+  // ?barcode= datang dari POS saat barcode belum terdaftar: langsung buka draft produk baru (PRD 7.7).
+  const [scanned, setScanned] = useState(() => params.get("barcode") ?? "");
+  const [editing, setEditing] = useState<Product | "new" | null>(() =>
+    params.get("barcode") ? "new" : null,
+  );
+  function scan(code: string) {
+    const match = (products.data ?? []).find(
+      (item) =>
+        item.sku === code || item.barcodes.some((b) => b.barcode === code),
+    );
+    setScanned(match ? "" : code);
+    setEditing(match ?? "new");
+    setTerm("");
+  }
   const needle = term.trim().toLocaleLowerCase("id-ID");
   const rows = (products.data ?? [])
     .filter((item) =>
@@ -86,7 +101,15 @@ function ProductsTab() {
     return (
       <ProductForm
         product={editing === "new" ? null : editing}
-        onDone={() => setEditing(null)}
+        scannedCode={editing === "new" ? scanned : ""}
+        onDone={() => {
+          setEditing(null);
+          setScanned("");
+          if (params.has("barcode")) {
+            params.delete("barcode");
+            setParams(params, { replace: true });
+          }
+        }}
       />
     );
 
@@ -96,10 +119,17 @@ function ProductsTab() {
         <label className="cash-search workspace-search">
           <Search size={16} />
           <input
-            placeholder="Cari nama, SKU, atau barcode"
+            placeholder="Cari, atau scan barcode lalu Enter"
             aria-label="Cari produk"
             value={term}
             onChange={(event) => setTerm(event.target.value)}
+            onKeyDown={(event) => {
+              const code = term.trim();
+              if (event.key === "Enter" && code && !/s/.test(code)) {
+                event.preventDefault();
+                scan(code);
+              }
+            }}
           />
         </label>
         <button
@@ -203,9 +233,11 @@ type BarcodeRow = {
 
 function ProductForm({
   product,
+  scannedCode = "",
   onDone,
 }: {
   product: Product | null;
+  scannedCode?: string;
   onDone: () => void;
 }) {
   const categories = useCategories();
@@ -235,12 +267,16 @@ function ProductForm({
         ],
   );
   const [barcodes, setBarcodes] = useState<BarcodeRow[]>(() =>
-    (product?.barcodes ?? []).map((item) => ({
-      key: `b${item.id}`,
-      id: item.id,
-      barcode: item.barcode,
-      product_unit_id: item.product_unit_id,
-    })),
+    product
+      ? product.barcodes.map((item) => ({
+          key: `b${item.id}`,
+          id: item.id,
+          barcode: item.barcode,
+          product_unit_id: item.product_unit_id,
+        }))
+      : scannedCode
+        ? [{ key: "scanned", barcode: scannedCode, product_unit_id: null }]
+        : [],
   );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   BookOpen,
@@ -41,6 +41,7 @@ import { Purchasing } from "./purchasing";
 import { StockAdjustment } from "./stock-adjustment";
 import { Expenses } from "./expenses";
 import { Restock } from "./restock";
+import { createScanDetector } from "./scanner";
 
 const opsLabels = {
   pembelian: "Pembelian",
@@ -52,6 +53,7 @@ const opsLabels = {
 } as const;
 import { Link, useSearchParams } from "react-router";
 import { useToast } from "~/components/toast-provider";
+import { apiJson } from "~/lib/api";
 import "./cashier.css";
 
 const marks = {
@@ -113,6 +115,7 @@ export function CashierDashboard({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [term, setTerm] = useState("");
+  const [unknownCode, setUnknownCode] = useState("");
   const [category, setCategory] = useState("");
   const query = useCashierCatalog();
   const notify = useToast();
@@ -180,6 +183,72 @@ export function CashierDashboard({
       },
     });
   }
+  // Scanner USB-HID mengetik kode lalu Enter. Scan hanya menambah 1 ke keranjang, tidak pernah checkout (PRD 17.4).
+  async function scan(code: string) {
+    setUnknownCode("");
+    const find = (list: typeof products) => {
+      const exact = list.filter(
+        (p) => p.barcodes.includes(code) || p.sku === code,
+      );
+      return (
+        exact.find((p) => p.barcodes.includes(code)) ??
+        exact.find((p) => p.conversion === 1) ??
+        exact[0]
+      );
+    };
+    const add = (hit: (typeof products)[number]) => {
+      setTerm("");
+      if ((cart[hit.id] || 0) >= hit.stock) {
+        notify(`Stok ${hit.name} (${hit.unit}) tidak cukup.`, "error");
+        return;
+      }
+      change(hit.id, 1, hit.stock);
+      notify(`${hit.name} · ${hit.unit} ditambahkan.`);
+    };
+    const local = find(products);
+    if (local) return add(local);
+    try {
+      const { data } = await apiJson<{
+        data: { status: "found" | "not_found"; product?: { name: string } };
+      }>(`/api/v1/catalog/scan-lookup?code=${encodeURIComponent(code)}`);
+      if (data.status === "not_found") {
+        setTerm("");
+        setUnknownCode(code);
+        return;
+      }
+      // Produk terdaftar tapi belum ada di katalog lokal: mungkin baru dibuat, muat ulang sekali.
+      const fresh = find((await query.refetch()).data ?? []);
+      if (fresh) return add(fresh);
+      setTerm("");
+      notify(
+        `${data.product?.name ?? code} belum bisa dijual: harga belum ditetapkan atau produk nonaktif.`,
+        "error",
+      );
+    } catch {
+      notify("Barcode belum bisa diperiksa. Periksa koneksi lalu coba lagi.", "error");
+    }
+  }
+  const scanRef = useRef(scan);
+  useEffect(() => {
+    scanRef.current = scan;
+  });
+  // Tangkap scanner walau fokus tidak di kolom pencarian (mis. setelah klik produk/tombol).
+  // Kolom input lain dibiarkan; Enter hasil scan dicegah agar tidak "mengklik" tombol yang sedang fokus.
+  useEffect(() => {
+    if (!onRegister) return;
+    const detect = createScanDetector((code) => void scanRef.current(code));
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      if (detect(event.key, event.timeStamp)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onRegister]);
   async function transfer(target?: CashierDraft) {
     if (locked.current) return;
     locked.current = true;
@@ -527,12 +596,33 @@ export function CashierDashboard({
                     <Search size={16} />
                     <input
                       aria-label="Cari produk"
-                      placeholder="Cari nama produk, SKU, atau barcode"
+                      placeholder="Cari nama produk, SKU, atau scan barcode"
                       value={term}
-                      onChange={(e) => setTerm(e.target.value)}
+                      autoFocus
+                      onChange={(e) => {
+                        setTerm(e.target.value);
+                        setUnknownCode("");
+                      }}
+                      onKeyDown={(e) => {
+                        const code = term.trim();
+                        if (e.key === "Enter" && code && !/s/.test(code)) {
+                          e.preventDefault();
+                          void scan(code);
+                        }
+                      }}
                     />
                     <Barcode size={18} />
                   </label>
+                  {unknownCode && (
+                    <p className="cash-catalog-state" role="alert">
+                      Barcode <strong>{unknownCode}</strong> belum terdaftar.{" "}
+                      <Link
+                        to={`/dashboard?view=produk&barcode=${encodeURIComponent(unknownCode)}`}
+                      >
+                        Daftarkan produk baru
+                      </Link>
+                    </p>
+                  )}
 
                   <div className="cash-tabs" role="group" aria-label="Kategori produk">
                     {["", ...categories].map((c) => (
