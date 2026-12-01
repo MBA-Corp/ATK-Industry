@@ -40,6 +40,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/margins/transactions', [FinancialReportController::class, 'transactions']);
         });
         Route::middleware('permission:expense.manage')->group(function () {
+            Route::get('/expenses', [OperatingExpenseController::class, 'index']);
             Route::post('/expenses', [OperatingExpenseController::class, 'store']);
             Route::get('/expenses/{expenseId}', [OperatingExpenseController::class, 'show'])->whereNumber('expenseId');
             Route::patch('/expenses/{expenseId}', [OperatingExpenseController::class, 'update'])->whereNumber('expenseId');

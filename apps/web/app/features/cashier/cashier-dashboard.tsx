@@ -24,6 +24,8 @@ import {
   Boxes,
   ClipboardList,
   FileUp,
+  BellRing,
+  Wallet,
   Truck,
   X,
 } from "lucide-react";
@@ -37,12 +39,16 @@ import { CatalogAdmin } from "./catalog-admin";
 import { CatalogImport } from "./catalog-import";
 import { Purchasing } from "./purchasing";
 import { StockAdjustment } from "./stock-adjustment";
+import { Expenses } from "./expenses";
+import { Restock } from "./restock";
 
 const opsLabels = {
   pembelian: "Pembelian",
   stok: "Penyesuaian stok",
   produk: "Produk & supplier",
   import: "Import katalog",
+  restock: "Peringatan restock",
+  biaya: "Biaya operasional",
 } as const;
 import { Link, useSearchParams } from "react-router";
 import { useToast } from "~/components/toast-provider";
@@ -96,7 +102,7 @@ export function CashierDashboard({
   const [active, setActive] = useState(() => readActive(draftKey));
   const { cart, note } = active;
   const viewingDrafts = params.get("view") === "draf";
-  const opsView = (["pembelian", "stok", "produk", "import"] as const).find(
+  const opsView = (["pembelian", "stok", "produk", "import", "restock", "biaya"] as const).find(
     (view) => params.get("view") === view,
   );
   const onRegister = !history && !paying && !viewingDrafts && !opsView;
@@ -334,6 +340,8 @@ export function CashierDashboard({
               ["stok", ClipboardList],
               ["produk", Boxes],
               ["import", FileUp],
+              ["restock", BellRing],
+              ["biaya", Wallet],
             ] as const
           ).map(([view, Icon]) => (
             <Link
@@ -416,6 +424,10 @@ export function CashierDashboard({
             <CatalogAdmin />
           ) : opsView === "import" ? (
             <CatalogImport />
+          ) : opsView === "restock" ? (
+            <Restock />
+          ) : opsView === "biaya" ? (
+            <Expenses />
           ) : viewingDrafts ? (
             <Drafts
               drafts={store.drafts}

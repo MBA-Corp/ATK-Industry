@@ -95,6 +95,23 @@ class FinancialReportTest extends TestCase
         $this->postJson('/api/v1/expenses', $this->expense())->assertForbidden();
     }
 
+    public function test_expenses_are_listed_by_date_range_newest_first(): void
+    {
+        [$cashier] = $this->retailFixture();
+        $this->actingAs($cashier);
+        $this->postJson('/api/v1/expenses', $this->expense())->assertOk();
+        $this->postJson('/api/v1/expenses', ['expense_date' => '2026-11-27'] + $this->expense())->assertOk();
+        $this->postJson('/api/v1/expenses', ['expense_date' => '2026-12-05'] + $this->expense())->assertOk();
+
+        $this->getJson('/api/v1/expenses?date_from=2026-11-01&date_to=2026-11-30')->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.expense_date', '2026-11-27')
+            ->assertJsonPath('data.0.amount', '50')
+            ->assertJsonPath('meta.total', 2);
+        $this->getJson('/api/v1/expenses?date_from=2026-12-02&date_to=2026-12-01')->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->getJson('/api/v1/expenses')->assertForbidden();
+    }
+
     private function expense(): array
     {
         return [

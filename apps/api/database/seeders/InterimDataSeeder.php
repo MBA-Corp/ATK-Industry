@@ -125,6 +125,9 @@ class InterimDataSeeder extends Seeder
 
         // Katalog per kategori: product_unit_id => [product_supplier_id, supplier_id, harga beli, harga jual, bobot]
         $catalog = [];
+        // Produk tercatat ada sejak tengah malam bulan pertama, agar perencanaan stok boleh memakai seluruh riwayat penjualan.
+        $firstMonth = min(array_key_first(self::UNIFORM_MONTHLY_UNITS), array_key_first(self::ATK_MONTHLY_UNITS));
+        Carbon::setTestNow(Carbon::parse("{$firstMonth}-01 00:00:00", self::STORE_TIMEZONE)->utc());
         foreach (self::PRODUCTS as $categoryName => $products) {
             $category = Category::firstOrCreate(['name' => $categoryName], ['is_active' => true]);
 
@@ -158,6 +161,8 @@ class InterimDataSeeder extends Seeder
                 ];
             }
         }
+
+        Carbon::setTestNow();
 
         mt_srand(20261101); // deterministik: seed ulang menghasilkan data yang sama
 

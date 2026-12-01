@@ -13,6 +13,28 @@ class OperatingExpenseController extends Controller
 {
     private const FIELDS = ['id', 'expense_date', 'category', 'description', 'amount', 'version', 'voided_at'];
 
+    /** Daftar biaya per rentang tanggal (terbaru dulu), termasuk yang sudah dibatalkan. */
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'date_from' => ['sometimes', 'date_format:Y-m-d'],
+            'date_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'per_page' => ['sometimes', 'integer', 'between:1,100'],
+        ]);
+        $page = DB::table('operating_expenses')
+            ->when($data['date_from'] ?? null, fn ($q, $date) => $q->where('expense_date', '>=', $date))
+            ->when($data['date_to'] ?? null, fn ($q, $date) => $q->where('expense_date', '<=', $date))
+            ->orderByDesc('expense_date')->orderByDesc('id')
+            ->paginate($request->integer('per_page', 25), self::FIELDS)
+            ->through(fn (object $expense) => ['amount' => (string) $expense->amount] + (array) $expense);
+
+        // Bentuk {data, meta} sama dengan endpoint daftar lain yang dibaca frontend.
+        return response()->json(['data' => $page->items(), 'meta' => [
+            'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(),
+            'per_page' => $page->perPage(), 'total' => $page->total(),
+        ]])->header('Cache-Control', 'private, no-store');
+    }
+
     public function store(Request $request, RecordOperatingExpense $record): JsonResponse
     {
         $input = $request->validate($this->rules('required') + ['request_id' => ['required', 'uuid']]);

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiAllPages, apiJson } from "~/lib/api";
 
@@ -131,3 +132,13 @@ export const rupiah = new Intl.NumberFormat("id-ID", {
 
 export const baseUnit = (product: Product) =>
   product.units.find((unit) => unit.is_base) ?? product.units[0];
+
+/** Kunci idempoten dipakai ulang hanya bila payload sama, agar kirim ulang setelah koneksi putus tidak tercatat dua kali. */
+export function useIdempotencyKey() {
+  const last = useRef<{ body: string; key: string } | null>(null);
+  return (body: unknown) => {
+    const text = JSON.stringify(body);
+    if (last.current?.body !== text) last.current = { body: text, key: crypto.randomUUID() };
+    return last.current.key;
+  };
+}

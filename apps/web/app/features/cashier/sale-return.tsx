@@ -1,7 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiJson } from "~/lib/api";
-import { errorText, rupiah, send } from "./ops-shared";
+import { errorText, rupiah, send, useIdempotencyKey } from "./ops-shared";
 import "./ops.css";
 
 type SaleItem = {
@@ -43,16 +43,6 @@ export function useSaleReturns(saleId: number, enabled = true) {
     queryFn: async () =>
       (await apiJson<{ data: SaleReturn[] }>(`/api/v1/sales/${saleId}/returns`)).data,
   });
-}
-
-/** Kunci idempoten dipakai ulang hanya bila payload sama, agar kirim ulang setelah koneksi putus tidak tercatat dua kali. */
-function useIdempotencyKey() {
-  const last = useRef<{ body: string; key: string } | null>(null);
-  return (body: unknown) => {
-    const text = JSON.stringify(body);
-    if (last.current?.body !== text) last.current = { body: text, key: crypto.randomUUID() };
-    return last.current.key;
-  };
 }
 
 function conflictText(error: unknown) {

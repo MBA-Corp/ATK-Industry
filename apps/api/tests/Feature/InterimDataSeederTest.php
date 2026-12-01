@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use Database\Seeders\InterimDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +50,14 @@ class InterimDataSeederTest extends TestCase
             'Toko Insan Seragam & ATK',
             DB::table('company_profiles')->value('name')
         );
+
+        // Produk ada sebelum penjualan pertama, jadi perencanaan stok bisa memakai riwayat sejak 2024-11-01.
+        $this->assertSame('2024-10-31 17:00:00', (string) DB::table('products')->max('created_at'));
+        $cashier = User::whereHas('roles', fn ($q) => $q->where('code', 'cashier'))->firstOrFail();
+        $this->actingAs($cashier)->putJson('/api/v1/inventory/'.DB::table('products')->value('id').'/planning', [
+            'history_from' => '2024-11-01', 'lead_time_days' => 3, 'demand_window_days' => 90,
+            'minimum_history_days' => 30, 'quantity_step' => '1', 'minimum_stock' => null, 'maximum_stock' => null,
+        ])->assertOk()->assertJsonPath('data.method', 'statistical');
 
         $this->expectException(RuntimeException::class);
         $this->seed(InterimDataSeeder::class);
