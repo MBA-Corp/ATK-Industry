@@ -29,6 +29,14 @@ class InventoryResource extends JsonResource
                 ?->quantity_base
                 ?? '0.000000',
 
+            // Dalam satuan dasar; null = belum diatur di menu Peringatan restock kasir.
+            'minimum_stock_base' => $this->planning_minimum_stock === null
+                ? null
+                : bcadd((string) $this->planning_minimum_stock, '0', 6),
+            'maximum_stock_base' => $this->planning_maximum_stock === null
+                ? null
+                : bcadd((string) $this->planning_maximum_stock, '0', 6),
+
             'base_unit' => $baseProductUnit === null
                     ? null
                     : [

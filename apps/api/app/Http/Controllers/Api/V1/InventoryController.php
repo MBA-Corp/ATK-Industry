@@ -19,7 +19,7 @@ class InventoryController extends Controller
     public function index(
         Request $request
     ): JsonResponse {
-        $query = Product::query()
+        $query = $this->withPlanningLimits(Product::query())
             ->with([
                 'inventoryBalance',
 
@@ -111,10 +111,22 @@ class InventoryController extends Controller
         ]);
     }
 
+    /** Batas stok dari kebijakan perencanaan (satu sumber untuk kasir & owner). */
+    private function withPlanningLimits(Builder $query): Builder
+    {
+        $policy = fn (string $column) => DB::table('inventory_planning_policies')
+            ->select($column)->whereColumn('product_id', 'products.id')->limit(1);
+
+        return $query->select('products.*')->addSelect([
+            'planning_minimum_stock' => $policy('minimum_stock'),
+            'planning_maximum_stock' => $policy('maximum_stock'),
+        ]);
+    }
+
     public function show(
         int $productId
     ): InventoryResource {
-        $product = Product::query()
+        $product = $this->withPlanningLimits(Product::query())
             ->with([
                 'inventoryBalance',
 

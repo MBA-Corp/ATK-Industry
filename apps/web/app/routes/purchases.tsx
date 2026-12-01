@@ -21,7 +21,10 @@ import { LoadingScreen } from "~/components/loading-screen";
 import { SelectMenu } from "~/components/select-menu";
 import { useToast } from "~/components/toast-provider";
 import { useProductsQuery } from "~/features/products/product.queries";
-import { productMaxStock } from "~/features/products/product-stock";
+import {
+  maxStockText,
+  productMaxStock,
+} from "~/features/products/product-stock";
 import { apiAllPages, apiJson } from "~/lib/api";
 import { downloadExcel } from "~/lib/excel-export";
 import "~/features/purchases/purchase.css";
@@ -584,7 +587,7 @@ export default function Purchases() {
                             {money(line.purchase_price)} · diterima{" "}
                             {quantity(line.qty_received)} {unit}
                             {product
-                              ? ` · Stok gudang saat ini: ${product.stock}/${productMaxStock(product)} ${product.unit || "PCS"}`
+                              ? ` · Stok gudang saat ini: ${product.stock}/${maxStockText(productMaxStock(product))} ${product.unit || "PCS"}`
                               : ""}
                           </small>
                         </span>

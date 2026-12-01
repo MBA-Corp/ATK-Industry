@@ -17,7 +17,11 @@ type ApiProduct = {
   barcodes: { barcode: string; is_primary: boolean }[];
 };
 
-type ApiInventory = { product: { id: number }; quantity_base: string };
+type ApiInventory = {
+  product: { id: number };
+  quantity_base: string;
+  maximum_stock_base: string | null;
+};
 
 type ApiProductSupplier = {
   last_purchase_price: number | null;
@@ -32,6 +36,12 @@ export async function getProducts(): Promise<Product[]> {
   ]);
   const stock = new Map(
     inventory.map((row) => [row.product.id, Number(row.quantity_base)]),
+  );
+  const maxStock = new Map(
+    inventory.map((row) => [
+      row.product.id,
+      row.maximum_stock_base === null ? null : Number(row.maximum_stock_base),
+    ]),
   );
   // shortcut: satu request supplier per produk; ganti dengan endpoint ringkasan bila katalog sudah ratusan SKU.
   const costs = await Promise.all(
@@ -58,6 +68,7 @@ export async function getProducts(): Promise<Product[]> {
       name: product.name,
       category: product.category?.name ?? null,
       stock: stock.get(product.id) ?? 0,
+      max_stock: maxStock.get(product.id) ?? null,
       unit: base?.unit_code ?? null,
       cost_price: Number(costs[index]),
       selling_price: Number(base?.selling_price ?? 0),

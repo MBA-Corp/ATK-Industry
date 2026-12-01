@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import {
   ArrowDownLeft,
@@ -14,13 +14,11 @@ import {
   Printer,
   Search,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 import { EmptyState } from "~/components/empty-state";
 import { ErrorState } from "~/components/error-state";
 import { LoadingScreen } from "~/components/loading-screen";
 import { SelectMenu } from "~/components/select-menu";
-import { useToast } from "~/components/toast-provider";
 import { useProductsQuery } from "~/features/products/product.queries";
 import {
   formatMovementDate,
@@ -33,6 +31,7 @@ import {
 import {
   isOverMaxStock,
   lowStockThreshold,
+  maxStockText,
   productMaxStock,
   stockStatus,
 } from "~/features/products/product-stock";
@@ -64,7 +63,6 @@ export default function Inventory() {
     location.search.includes("view=movements") ||
     location.search.includes("page=movements");
 
-  const notify = useToast();
   const [period, setPeriod] = useState<InventoryPeriod>("week");
   const [customStart, setCustomStart] = useState(() =>
     new Date(Date.now() - 6 * 86_400_000).toLocaleDateString("sv-SE"),
@@ -81,19 +79,10 @@ export default function Inventory() {
   const [productPage, setProductPage] = useState(1);
   const [movementPage, setMovementPage] = useState(1);
 
-  // Max stock overrides per product ID
-  const [maxStockOverrides, setMaxStockOverrides] = useState<
-    Record<number, number>
-  >({});
-  const [editingMaxProduct, setEditingMaxProduct] = useState<Product | null>(
-    null,
-  );
-  const maxDialogRef = useRef<HTMLDialogElement>(null);
 
   const query = useProductsQuery();
   const products = query.data ?? noProducts;
-  const getMax = (item: Product) =>
-    productMaxStock(item, maxStockOverrides[item.id]);
+  const getMax = (item: Product) => productMaxStock(item);
 
   const activeProducts = products.filter((item) => item.is_active !== false);
   const lowCount = activeProducts.filter(
@@ -154,7 +143,7 @@ export default function Inventory() {
           searchable.some((value) =>
             value.toLocaleLowerCase("id-ID").includes(term),
           );
-        const maxVal = productMaxStock(item, maxStockOverrides[item.id]);
+        const maxVal = productMaxStock(item);
         const isOver = isOverMaxStock(item.stock, maxVal);
         const matchesFilter =
           filter === "all" ||
@@ -177,7 +166,7 @@ export default function Inventory() {
             ? b.stock - a.stock
             : a.stock - b.stock || a.name.localeCompare(b.name, "id-ID"),
       );
-  }, [products, productSearch, filter, category, sort, maxStockOverrides]);
+  }, [products, productSearch, filter, category, sort]);
 
   const productPageCount = pages(visibleStock.length, pageSize);
   const currentProductPage = Math.min(productPage, productPageCount);
@@ -204,20 +193,6 @@ export default function Inventory() {
   );
   const periodLabel = describePeriod(period, range);
 
-  function saveMaxStock(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editingMaxProduct) return;
-    const data = new FormData(event.currentTarget);
-    const nextMax = Math.max(1, Number(data.get("max_stock") || 100));
-    setMaxStockOverrides((prev) => ({
-      ...prev,
-      [editingMaxProduct.id]: nextMax,
-    }));
-    notify(
-      `Batas maksimum stok ${editingMaxProduct.name} diperbarui menjadi ${nextMax} ${editingMaxProduct.unit || "unit"}.`,
-    );
-    maxDialogRef.current?.close();
-  }
 
   // PAGE 2: RIWAYAT PERGERAKAN STOK (MURNI PERGERAKAN STOK, TANPA REFUND)
   if (isMovementsPage) {
@@ -618,7 +593,7 @@ export default function Inventory() {
                 </td>
                 <td>{product.category || "—"}</td>
                 <td className="print-number">{product.stock}</td>
-                <td className="print-number">{getMax(product)}</td>
+                <td className="print-number">{maxStockText(getMax(product))}</td>
                 <td>{product.unit || "unit"}</td>
                 <td>
                   {
@@ -867,10 +842,13 @@ export default function Inventory() {
                     const status = stockStatus(product.stock);
                     const maxVal = getMax(product);
                     const over = isOverMaxStock(product.stock, maxVal);
-                    const fillPct = Math.min(
-                      100,
-                      Math.round((product.stock / Math.max(1, maxVal)) * 100),
-                    );
+                    const fillPct =
+                      maxVal === null
+                        ? null
+                        : Math.min(
+                            100,
+                            Math.round((product.stock / Math.max(1, maxVal)) * 100),
+                          );
                     return (
                       <tr
                         key={product.id}
@@ -909,20 +887,16 @@ export default function Inventory() {
                           <div className="inventory-max-cell">
                             <span>
                               <strong>
-                                Maks. {maxVal} {product.unit || "unit"}
+                                {maxVal === null
+                                  ? "Maks. belum diatur"
+                                  : `Maks. ${maxVal} ${product.unit || "unit"}`}
                               </strong>
-                              <small>{fillPct}% kapasitas</small>
+                              <small>
+                                {fillPct === null
+                                  ? "Diatur kasir di Peringatan restock"
+                                  : `${fillPct}% kapasitas`}
+                              </small>
                             </span>
-                            <button
-                              type="button"
-                              className="inventory-max-btn"
-                              onClick={() => {
-                                setEditingMaxProduct(product);
-                                maxDialogRef.current?.showModal();
-                              }}
-                            >
-                              Atur maks.
-                            </button>
                           </div>
                         </td>
                         <td>
@@ -1001,66 +975,12 @@ export default function Inventory() {
           </>
         )}
         <p className="inventory-threshold-note">
-          Batas minimum (Stok menipis): 1–{lowStockThreshold} unit · Klik tombol{" "}
-          <strong>Atur maks.</strong> pada baris produk untuk mengubah batas
-          maksimum penyimpanan per SKU.
+          Batas minimum (Stok menipis): 1–{lowStockThreshold} unit · Batas
+          maksimum per SKU diatur kasir di menu <strong>Peringatan restock</strong>{" "}
+          dan tampil sama di semua halaman.
         </p>
       </section>
 
-      {/* Dialog Atur Batas Maksimum Stok */}
-      <dialog
-        ref={maxDialogRef}
-        className="inventory-dialog"
-        aria-labelledby="max-stock-dialog-title"
-      >
-        {editingMaxProduct && (
-          <form key={editingMaxProduct.id} onSubmit={saveMaxStock}>
-            <header>
-              <div>
-                <p>KAPASITAS GUDANG</p>
-                <h2 id="max-stock-dialog-title">Atur batas maksimum stok</h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Tutup dialog"
-                onClick={() => maxDialogRef.current?.close()}
-              >
-                <X size={18} />
-              </button>
-            </header>
-            <p className="inventory-dialog-note">
-              Produk: <strong>{editingMaxProduct.name}</strong> (
-              {editingMaxProduct.sku}) · Stok saat ini:{" "}
-              <strong>
-                {editingMaxProduct.stock} {editingMaxProduct.unit || "PCS"}
-              </strong>
-            </p>
-            <label className="inventory-dialog-field">
-              Batas maksimum stok ({editingMaxProduct.unit || "PCS"})
-              <input
-                name="max_stock"
-                type="number"
-                min={lowStockThreshold + 1}
-                max={100000}
-                required
-                defaultValue={getMax(editingMaxProduct)}
-              />
-            </label>
-            <footer>
-              <button
-                type="button"
-                className="inventory-print"
-                onClick={() => maxDialogRef.current?.close()}
-              >
-                Batal
-              </button>
-              <button type="submit" className="inventory-primary-btn">
-                Simpan batas maks.
-              </button>
-            </footer>
-          </form>
-        )}
-      </dialog>
     </div>
   );
 }

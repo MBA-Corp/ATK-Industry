@@ -99,6 +99,27 @@ class InventoryReadApiTest extends TestCase
             );
     }
 
+    public function test_inventory_exposes_planning_stock_limits(): void
+    {
+        $user = User::factory()->create();
+        [$withPolicy] = $this->product('INV-010', 'Buku');
+        $this->product('INV-011', 'Map');
+        DB::table('inventory_planning_policies')->insert([
+            'product_id' => $withPolicy->id, 'history_from' => '2026-11-01', 'lead_time_days' => 3,
+            'demand_window_days' => 30, 'minimum_history_days' => 7, 'quantity_step' => '1',
+            'minimum_stock' => '5', 'maximum_stock' => '60', 'updated_by' => $user->id, 'updated_at' => now(),
+        ]);
+        $this->actingAs($user);
+
+        $this->getJson('/api/v1/inventory')->assertOk()
+            ->assertJsonPath('data.0.product.sku', 'INV-010')
+            ->assertJsonPath('data.0.minimum_stock_base', '5.000000')
+            ->assertJsonPath('data.0.maximum_stock_base', '60.000000')
+            ->assertJsonPath('data.1.maximum_stock_base', null);
+        $this->getJson("/api/v1/inventory/{$withPolicy->id}")->assertOk()
+            ->assertJsonPath('data.maximum_stock_base', '60.000000');
+    }
+
     public function test_inventory_returns_base_unit(): void
     {
         $user = User::factory()->create();

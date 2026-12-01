@@ -21,6 +21,7 @@ import {
   isOverMaxStock,
   lowStockThreshold,
   productMaxStock,
+  maxStockText,
   stockStatus,
 } from "~/features/products/product-stock";
 import type { Product } from "~/features/products/product.types";
@@ -190,7 +191,7 @@ export default function Products() {
                 </td>
                 <td>{product.category || "—"}</td>
                 <td className="print-number">
-                  {product.stock} / {productMaxStock(product)}{" "}
+                  {product.stock} / {maxStockText(productMaxStock(product))}{" "}
                   {product.unit || "unit"}
                 </td>
                 <td className="print-number">
@@ -472,7 +473,7 @@ export default function Products() {
                             >
                               <strong>{product.stock}</strong>
                               <small>
-                                / {maxStock} {product.unit || "unit"}
+                                / {maxStockText(maxStock)} {product.unit || "unit"}
                               </small>
                             </span>
                             {(out || low || over) && (
@@ -541,7 +542,7 @@ export default function Products() {
         )}
         <p className="product-threshold-note">
           Stok menipis: 1–{lowStockThreshold} unit · Batas maksimum stok mencegah
-          kelebihan penumpukan barang di gudang (dapat disesuaikan di menu Persediaan).
+          kelebihan penumpukan barang di gudang (diatur kasir di menu Peringatan restock; “—” berarti belum diatur).
         </p>
       </section>
     </div>
