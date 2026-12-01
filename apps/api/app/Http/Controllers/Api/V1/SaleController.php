@@ -64,6 +64,14 @@ class SaleController extends Controller
             );
         }
 
+        // Kasir memakai ini untuk memastikan transaksi yang responsnya terputus sudah tersimpan.
+        if ($request->filled('client_reference')) {
+            $query->where(
+                'client_reference',
+                (string) $request->query('client_reference')
+            );
+        }
+
         if ($request->filled('search')) {
             $search = trim(
                 (string) $request->query('search')
