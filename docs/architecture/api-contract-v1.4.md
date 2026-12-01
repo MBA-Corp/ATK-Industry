@@ -13,6 +13,7 @@
 - [21. Safety Stock & ROP](#21-safety-stock--reorder-point-contract-revisi-2)
 - [22. Hardware & Peripheral Contract](#22-peripheral-integration--cash-drawer-contract-revisi-3-dan-4)
 - [23. Lokasi repo](#23-repository-location)
+- [25. Status implementasi](#25-status-implementasi-1-desember-2026)
 
 ## 1. Contract Rules
 
@@ -978,6 +979,52 @@ Minimum audit: 2.447 SKU unik, 638 barcode unik (512 produk), 1.935 tanpa barcod
 | Unit belum ditetapkan harga jual | 409 | `PRICE_NOT_SET` |
 | User tanpa izin mengubah harga | 403 | `FORBIDDEN` |
 | Payload konversi/satuan tidak valid | 422 | `VALIDATION_ERROR` |
+
+## 25. Status Implementasi (1 Desember 2026)
+
+Bagian ini mencatat selisih antara kontrak di atas dan kode di `apps/api/routes/api.php`. Bila berbeda, **kode adalah acuan** untuk frontend saat ini; kontrak di atas tetap target desain.
+
+### 25.1 Role dan permission
+
+Hanya role `owner` dan `cashier` (satu akun masing-masing). `RbacSeeder`:
+
+- **owner**: semua permission berakhiran `.view` (`report.sales.view`, `report.profit.view`, `inventory.planning.view`, `purchase.invoice.view`) + `company_profile.update`.
+- **cashier**: semua permission kecuali `company_profile.update`.
+
+Endpoint baca umum (`GET /sales`, `/products`, `/inventory`, `/purchases`, dst.) cukup autentikasi.
+
+### 25.2 Nama path yang berbeda dari kontrak
+
+| Kontrak | Implementasi |
+| --- | --- |
+| `/company` | `GET`/`PUT /company-profile` (multipart dengan `_method=PUT` untuk logo) |
+| `/purchases/{id}/attachments` | `GET`/`POST /purchases/{id}/invoice`, `GET /purchases/{id}/invoice/download` |
+| `/stock-adjustments` | `POST /inventory/{productId}/adjustments` |
+| `/reports/sales-summary`, `/reports/sales-detail` | `GET /reports/sales` (`group_by` = day, sku, atau unit), `/reports/sales/export` (CSV) |
+| `/reports/profit-loss` | `GET /reports/profit-loss`, `/export`, `/reports/margins/products`, `/reports/margins/transactions` |
+| `/sale-returns` (buat) | `POST /sales/{saleId}/returns`, `POST /sale-returns/{id}/refund` |
+
+### 25.3 Endpoint yang ada di kode tetapi belum di kontrak
+
+- `GET|POST /categories`, `PATCH /categories/{id}`, `GET|POST /units`, `PATCH /units/{id}`
+- `POST /catalog-imports/preview`, `POST /catalog-imports/commit` (lihat `catalog-import-valuation.md`)
+- `GET /inventory/movements` (semua produk, dengan `reference` dokumen sumber), `GET /inventory/{id}/movements`
+- `GET /inventory/{id}/planning`, `PUT /inventory/{id}/planning`, `GET /inventory/reorder-alerts` (paginasi kursor `after_product_id`)
+- `GET /inventory` dan `/inventory/{id}` mengirim `minimum_stock_base`/`maximum_stock_base` dari kebijakan perencanaan
+- `POST /sales/{id}/cancel`, `GET /sales/{id}/receipt`
+- `GET /sales`: filter `date_from`/`date_to` per hari toko (WIB), `client_reference`, `with_lines=1` (item, pembayaran, pembatalan)
+- `GET /sales/{id}/returns` (permission `sale.return`), `GET /sale-returns?date_from&date_to` (permission `report.sales.view`), `GET /sale-returns/{id}`
+- `GET|POST /expenses`, `GET|PATCH /expenses/{id}`, `GET /expenses/{id}/history` (permission `expense.manage`)
+- `GET /catalog/scan-lookup?code=` → `{status: found|not_found, scanned_code, matched_by: barcode|sku, product_unit_id, product}`
+- `GET|POST /terminals` (respons menyertakan `id` untuk `terminal_id` penjualan)
+
+### 25.4 Bagian kontrak yang belum diimplementasikan
+
+- Offline: `/offline/bootstrap`, `/offline/changes`, `/offline/sales-sync` (§9–10) — ditunda.
+- Realtime Reverb/Echo (§13) — belum tersambung; `BROADCAST_CONNECTION=log`.
+- Hardware: `/terminals/{id}/cash-drawer-events`, `peripheral-events` (§22) — ditunda.
+- Barcode lanjutan (§24): `/products/{id}/barcodes` (mode system), `print-artifact`, `sku_mode=auto`, sumber barcode `FACTORY/SYSTEM/LEGACY_UNVERIFIED`.
+- `/products/{id}/units/{unitId}/price`, `/stock-opnames` (opname massal), `/purchase-returns`, `/users`, `/roles`.
 
 ## Changelog v1.4 — Catalog & Barcode
 

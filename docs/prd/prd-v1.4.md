@@ -79,16 +79,20 @@ Modul utama:
 
 ## 5. User / Role
 
-Role yang saat ini digunakan atau dibutuhkan:
+**Keputusan 1 Desember 2026:** sistem hanya memakai dua role, masing-masing dengan **satu akun**.
 
-- Kasir
-- Manager
-- Supervisor
-- Akun utama / Owner
+| Role | Tanggung jawab |
+| --- | --- |
+| Owner / akun utama | Memantau (dashboard, laporan penjualan & keuangan, persediaan, pembelian, faktur) dan mengelola profil perusahaan. Tidak menjalankan transaksi operasional. |
+| Kasir | Menjalankan seluruh operasional seperti POS pada umumnya: penjualan, pembatalan, retur & refund, pembelian & penerimaan barang, penyesuaian stok, master data produk/supplier, import katalog, biaya operasional, dan pengaturan perencanaan stok. |
+
+Role Manager dan Supervisor yang sebelumnya disebut **tidak digunakan**. Satu akun per role dijaga di database (unique `user_roles.user_id` dan `user_roles.role_id`); akun diganti lewat perintah server `php artisan account:set owner|cashier <username> "<nama>"`.
 
 ### 5.1 Identitas User
 
 Setiap transaksi penjualan harus menyimpan identitas user/karyawan yang melakukan transaksi.
+
+> **Status:** setiap transaksi tetap menyimpan `cashier_user_id`, tetapi karena semua karyawan kasir memakai satu akun bersama, identitas **karyawan perorangan** tidak lagi terbedakan. Lihat OD-011.
 
 ### 5.2 Hak Akses
 
@@ -1295,6 +1299,10 @@ Bentuk catatan dan alurnya belum ditentukan.
 ### OD-010 — Informasi Tambahan Riwayat Pembelian
 
 Owner belum memberikan jawaban untuk informasi tambahan yang ingin dilihat selain supplier, tanggal, barang, quantity, dan harga.
+
+### OD-011 — Identitas Karyawan dengan Satu Akun Kasir
+
+Keputusan satu akun kasir (Desember 2026) membuat transaksi hanya tercatat atas akun kasir bersama. Bila owner tetap membutuhkan jejak karyawan per transaksi (§5.1), perlu diputuskan mekanismenya, misalnya PIN/nama karyawan yang dipilih saat membuka shift, tanpa menambah akun login.
 
 ## 26. Technical Constraints / Project Decisions
 

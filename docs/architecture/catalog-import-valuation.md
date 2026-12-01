@@ -4,8 +4,8 @@ Status: implemented, verification recorded in CODEX-HANDOFF. This is not approve
 financial accounting. Existing v1 catalog/checkout responses retain their shape.
 
 ## Import contract
-Permission catalog.import, authenticated active user. Grant via RbacSeeder for the
-owner role after reviewing access. Preview does not mutate catalog or inventory.
+Permission catalog.import, authenticated active user. RbacSeeder grants it to the
+cashier role (cashier runs all operations; owner only monitors). Preview does not mutate catalog or inventory.
 
 POST /api/v1/catalog-imports/preview (multipart):
 - file: .xlsx, at most 10 MiB; sheet Satuan, maximum 3000 nonempty data rows.

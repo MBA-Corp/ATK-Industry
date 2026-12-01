@@ -565,7 +565,7 @@ Catatan:
 
 - Sistem belum perlu menyimpan employee profile kompleks.
 - User dapat mempunyai satu atau lebih role jika dibutuhkan.
-- Role awal: owner, manager, supervisor, cashier.
+- Role: owner dan cashier saja, satu akun per role (unique `user_roles.user_id` dan `user_roles.role_id`). Manager/supervisor dihapus pada Desember 2026.
 
 #### `roles`
 
