@@ -94,6 +94,11 @@ Route::prefix('v1')->group(function () {
         );
 
         Route::get(
+            '/inventory/movements',
+            [InventoryController::class, 'allMovements']
+        );
+
+        Route::get(
             '/inventory/{productId}',
             [InventoryController::class, 'show']
         );

@@ -8,6 +8,7 @@ use App\Models\StockMovement;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class InventoryReadApiTest extends TestCase
@@ -243,6 +244,55 @@ class InventoryReadApiTest extends TestCase
                 'data.quantity_base',
                 '15.000000'
             );
+    }
+
+    public function test_all_movements_span_products_with_reference_and_date_filter(): void
+    {
+        $user = User::factory()->create();
+        [$pen, $penUnit] = $this->product('INV-PEN', 'Pulpen');
+        [$book, $bookUnit] = $this->product('INV-BKU', 'Buku');
+
+        $adjustmentId = DB::table('stock_adjustments')->insertGetId([
+            'adjustment_number' => 'ADJ-0001',
+            'product_id' => $pen->id,
+            'product_unit_id' => $penUnit->id,
+            'adjustment_type' => 'INCREASE',
+            'quantity' => 5,
+            'conversion_to_base' => 1,
+            'quantity_delta_base' => 5,
+            'quantity_before_base' => 0,
+            'quantity_after_base' => 5,
+            'reason' => 'Opname',
+            'occurred_at' => '2026-10-01 09:00:00',
+        ]);
+
+        foreach ([
+            [$pen, $penUnit, 'STOCK_ADJUSTMENT', $adjustmentId, '2026-10-01 09:00:00'],
+            [$book, $bookUnit, 'TEST', 7, '2026-10-02 09:00:00'],
+            [$book, $bookUnit, 'TEST', 8, '2026-09-01 09:00:00'],
+        ] as [$product, $unit, $sourceType, $sourceId, $at]) {
+            StockMovement::create([
+                'product_id' => $product->id,
+                'product_unit_id' => $unit->id,
+                'movement_type' => 'ADJUSTMENT',
+                'source_type' => $sourceType,
+                'source_id' => $sourceId,
+                'quantity_delta_base' => 5,
+                'quantity_before_base' => 0,
+                'quantity_after_base' => 5,
+                'occurred_at' => $at,
+            ]);
+        }
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/inventory/movements?date_from=2026-10-01&date_to=2026-10-31')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('data.0.product.sku', 'INV-BKU')
+            ->assertJsonPath('data.0.reference', null)
+            ->assertJsonPath('data.1.product.name', 'Pulpen')
+            ->assertJsonPath('data.1.reference', 'ADJ-0001');
     }
 
     public function test_stock_movements_are_returned_latest_first(): void
