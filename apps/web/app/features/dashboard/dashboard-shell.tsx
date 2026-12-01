@@ -12,7 +12,6 @@ import {
   Package,
   Settings2,
   Truck,
-  Users,
   X,
 } from "lucide-react";
 import "./dashboard.css";
@@ -120,11 +119,9 @@ export function DashboardShell({
                       ? "Refund produk pembeli"
                       : isReportsOverview
                         ? "Laporan penjualan"
-                        : path === "/users"
-                          ? "Pengguna & akses"
-                          : path === "/settings"
-                            ? "Pengaturan toko"
-                            : "Dashboard";
+                        : path === "/settings"
+                          ? "Pengaturan toko"
+                          : "Dashboard";
 
   const sectionLink =
     path === "/dashboard" || path === "/preview/dashboard"
@@ -147,9 +144,7 @@ export function DashboardShell({
                       ? { href: "#report-refunds", label: "Tabel refund pembeli" }
                       : isReportsOverview
                         ? { href: "#report-summary-section", label: "Ringkasan laporan" }
-                        : path === "/users"
-                          ? { href: "#access-directory-title", label: "Direktori pengguna" }
-                          : undefined;
+                        : undefined;
 
   const initials = name
     .split(" ")
@@ -362,17 +357,6 @@ export function DashboardShell({
         <p className="nav-caption settings-caption">Pengelolaan</p>
         <nav aria-label="Pengelolaan toko" className="dashboard-nav">
           <NavLink
-            to="/users"
-            onClick={() => {
-              setMenuOpen(false);
-              setOpenDropdown(null);
-            }}
-            className={({ isActive }) => (isActive ? "active" : "")}
-          >
-            <Users size={16} />
-            <span>Pengguna &amp; akses</span>
-          </NavLink>
-          <NavLink
             to="/settings"
             onClick={() => {
               setMenuOpen(false);
@@ -436,10 +420,10 @@ export function DashboardShell({
           </div>
           <div className="topbar-actions">
             <span
-              className={`dashboard-demo ${path === "/users" || path === "/pos" ? "" : "is-live"}`}
+              className="dashboard-demo is-live"
             >
               <i aria-hidden="true" />
-              {path === "/settings" ? "Profil toko aktif" : path === "/users" || path === "/pos" ? "Data contoh" : "Data toko"}
+              {path === "/settings" ? "Profil toko aktif" : "Data toko"}
             </span>
             {sectionLink && (
               <a href={sectionLink.href} className="owner-section-link">

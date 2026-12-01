@@ -71,6 +71,20 @@ export default function Settings() {
           save={mutation.mutateAsync}
         />
       )}
+      {account && (
+        <section className="store-status-card" aria-label="Akun masuk">
+          <strong>
+            Akun: {account.name} (@{account.username}) ·{" "}
+            {account.roles.includes("owner") ? "Owner" : "Kasir"}
+          </strong>
+          <p>
+            Toko memakai satu akun owner (memantau &amp; profil toko) dan satu
+            akun kasir (semua operasional). Nama, username, dan password akun
+            diganti oleh admin server dengan perintah{" "}
+            <code>php artisan account:set owner|cashier &lt;username&gt; "&lt;nama&gt;"</code>.
+          </p>
+        </section>
+      )}
     </div>
   );
 }

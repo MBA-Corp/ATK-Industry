@@ -20,13 +20,11 @@ import {
 
 const navigationItems = [
   { label: "Dashboard", to: "/dashboard" },
-  { label: "POS", to: "/pos" },
   { label: "Products", to: "/products" },
   { label: "Inventory", to: "/inventory" },
   { label: "Suppliers", to: "/suppliers" },
   { label: "Purchases", to: "/purchases" },
   { label: "Reports", to: "/reports" },
-  { label: "Users", to: "/users" },
   { label: "Settings", to: "/settings" },
 ];
 
@@ -138,7 +136,6 @@ export default function AppLayout() {
     "/purchases",
     "/suppliers",
     "/reports",
-    "/users",
     "/settings",
   ].includes(location.pathname) ? (
     <DashboardShell
