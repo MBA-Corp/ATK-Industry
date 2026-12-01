@@ -47,6 +47,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/expenses/{expenseId}/history', [OperatingExpenseController::class, 'history'])->whereNumber('expenseId');
         });
         Route::get('/reports/sales', [SalesReportController::class, 'index'])->middleware('permission:report.sales.view');
+        Route::get('/sale-returns', [SaleReturnController::class, 'all'])->middleware('permission:report.sales.view');
         Route::get('/reports/sales/export', [SalesReportController::class, 'export'])->middleware('permission:report.sales.view');
         Route::get('/inventory/reorder-alerts', [InventoryPlanningController::class, 'alerts'])->middleware('permission:inventory.planning.view');
         Route::get('/inventory/{productId}/planning', [InventoryPlanningController::class, 'show'])->whereNumber('productId')->middleware('permission:inventory.planning.view');

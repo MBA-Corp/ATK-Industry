@@ -3,12 +3,20 @@ import test from "node:test";
 import ExcelJS from "exceljs";
 import { createExcelBuffer } from "./excel-export.ts";
 import {
-  reportTransactions,
   summarizeReport,
   transactionCost,
   transactionProfit,
   reportExcelData,
-} from "../features/reports/report.mock.ts";
+} from "../features/reports/report.ts";
+
+const reportTransactions = [
+  { saleId: 1, id: "SL-1", date: "2026-11-30", time: "09:15", cashier: "Kasir", payment: "Tunai", status: "Selesai",
+    lines: [{ name: "Pulpen", quantity: 4, price: 2500, cost: 1500 }, { name: "Buku", quantity: 2, price: 3000, cost: 1800 }] },
+  { saleId: 2, id: "SL-2", date: "2026-11-30", time: "10:40", cashier: "Kasir", payment: "QRIS", status: "Dibatalkan",
+    lines: [{ name: "Kertas", quantity: 1, price: 58000, cost: 52000 }] },
+  { saleId: 3, id: "SL-3", date: "2026-12-01", time: "13:05", cashier: "Kasir", payment: "Tunai + QRIS", status: "Selesai",
+    lines: [{ name: "Map", quantity: 3, price: 4500, cost: 2800 }] },
+];
 
 test("Excel export contains only a title and plain bordered cells with typed data", async () => {
   const buffer = await createExcelBuffer({

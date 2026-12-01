@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { formatRupiah } from "./dashboard.mock";
+import { formatRupiah } from "./format";
 
 export function SalesChart({ values, labels }: {
   values: readonly number[];

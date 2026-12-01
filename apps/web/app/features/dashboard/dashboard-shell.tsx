@@ -436,10 +436,10 @@ export function DashboardShell({
           </div>
           <div className="topbar-actions">
             <span
-              className={`dashboard-demo ${path === "/settings" ? "is-live" : ""}`}
+              className={`dashboard-demo ${path === "/users" || path === "/pos" ? "" : "is-live"}`}
             >
               <i aria-hidden="true" />
-              {path === "/settings" ? "Profil toko aktif" : "Data contoh"}
+              {path === "/settings" ? "Profil toko aktif" : path === "/users" || path === "/pos" ? "Data contoh" : "Data toko"}
             </span>
             {sectionLink && (
               <a href={sectionLink.href} className="owner-section-link">

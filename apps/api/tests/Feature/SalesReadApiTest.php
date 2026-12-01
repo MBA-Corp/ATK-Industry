@@ -186,7 +186,7 @@ class SalesReadApiTest extends TestCase
             now()
         );
 
-        $date = now()->toDateString();
+        $date = now('Asia/Jakarta')->toDateString();
 
         $this
             ->actingAs($user)
@@ -395,6 +395,28 @@ class SalesReadApiTest extends TestCase
             ->actingAs($user)
             ->getJson('/api/v1/sales/999999')
             ->assertNotFound();
+    }
+
+    public function test_date_filter_uses_store_day_and_lines_are_opt_in(): void
+    {
+        $user = User::factory()->create();
+        $terminal = $this->terminal();
+        // 06.30 WIB 1 Des = 23.30 UTC 30 Nov: tetap transaksi tanggal 1 Des di toko.
+        $early = $this->sale($user, $terminal, 'SALE-EARLY', '2026-11-30 23:30:00');
+        $this->sale($user, $terminal, 'SALE-PREV-DAY', '2026-11-30 16:59:59');
+        $this->sale($user, $terminal, 'SALE-NEXT-DAY', '2026-12-01 17:00:00');
+        SalePayment::create(['sale_id' => $early->id, 'payment_method' => 'QRIS', 'amount' => 10000, 'paid_at' => now()]);
+        $this->actingAs($user);
+
+        $this->getJson('/api/v1/sales?date_from=2026-12-01&date_to=2026-12-01')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.sale_number', 'SALE-EARLY')
+            ->assertJsonMissingPath('data.0.payments');
+        $this->getJson('/api/v1/sales?date_from=2026-12-01&date_to=2026-12-01&with_lines=1')->assertOk()
+            ->assertJsonPath('data.0.payments.0.payment_method', 'QRIS')
+            ->assertJsonPath('data.0.items', [])
+            ->assertJsonPath('data.0.cancellation', null);
+        $this->getJson('/api/v1/sales?date_from=01-12-2026')->assertUnprocessable();
     }
 
     public function test_guest_cannot_list_sales(): void

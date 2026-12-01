@@ -23,21 +23,22 @@ import { SelectMenu } from "~/components/select-menu";
 import { useToast } from "~/components/toast-provider";
 import { downloadExcel } from "~/lib/excel-export";
 import { SalesChart } from "~/features/dashboard/sales-chart";
-import { formatRupiah } from "~/features/dashboard/dashboard.mock";
-import {
-  formatMovementDate,
-  initialCustomerRefunds,
-  type CustomerRefund,
-} from "~/features/inventory/inventory.mock";
+import { formatRupiah } from "~/features/dashboard/format";
 import {
   filterReport,
-  reportPeriods,
-  reportTransactions,
   summarizeReport,
   transactionTotal,
   reportExcelData,
   type ReportTransaction,
-} from "~/features/reports/report.mock";
+} from "~/features/reports/report";
+import {
+  reportPresets,
+  storeDay,
+  storeTime,
+  useReport,
+  type SaleReturn,
+} from "~/features/reports/report.data";
+import { ApiError } from "~/lib/api";
 import "~/features/reports/report.css";
 
 const dateLabel = (date: string) =>
@@ -52,6 +53,24 @@ const fullDateLabel = (date: string) =>
     month: "short",
     year: "numeric",
   });
+
+const conditionLabel = {
+  resellable: "Kembali ke stok aktif",
+  damaged: "Rusak (tidak masuk stok)",
+} as const;
+const refundMethods: Record<string, string> = {
+  CASH: "Tunai",
+  QRIS: "QRIS",
+  BANK_TRANSFER: "Transfer bank",
+  OTHER: "Lainnya",
+};
+function refundStatus(item: SaleReturn) {
+  if (item.refund)
+    return `Dikembalikan (${refundMethods[item.refund.method] ?? item.refund.method})`;
+  return item.refund_status === "NOT_DUE"
+    ? "Tidak ada pengembalian uang"
+    : "Uang belum dicatat kasir";
+}
 
 export function meta() {
   return [
@@ -76,9 +95,10 @@ export default function Reports() {
           ? "refunds"
           : "overview";
 
+  const presets = reportPresets();
   const [period, setPeriod] = useState<string>("week");
-  const [customStart, setCustomStart] = useState("2026-09-25");
-  const [customEnd, setCustomEnd] = useState("2026-10-01");
+  const [customStart, setCustomStart] = useState(() => presets[0].start);
+  const [customEnd, setCustomEnd] = useState(() => presets[0].end);
   const [payment, setPayment] = useState("all");
   const [dailyDate, setDailyDate] = useState("all");
   const [search, setSearch] = useState("");
@@ -87,7 +107,7 @@ export default function Reports() {
   const [page, setPage] = useState(1);
   const [dailyPage, setDailyPage] = useState(1);
   const [selected, setSelected] = useState<ReportTransaction | null>(null);
-  const [selectedRefund, setSelectedRefund] = useState<CustomerRefund | null>(
+  const [selectedRefund, setSelectedRefund] = useState<SaleReturn | null>(
     null,
   );
   const setNotice = useToast();
@@ -95,7 +115,7 @@ export default function Reports() {
   const refundDialog = useRef<HTMLDialogElement>(null);
 
   const presetRange =
-    reportPeriods.find((item) => item.value === period) ?? reportPeriods[0];
+    presets.find((item) => item.value === period) ?? presets[0];
   const startBound =
     period === "custom"
       ? customStart <= customEnd
@@ -113,8 +133,10 @@ export default function Reports() {
       ? `${fullDateLabel(startBound)} – ${fullDateLabel(endBound)}`
       : presetRange.label;
 
+  const report = useReport(startBound, endBound);
+  const pnl = report.data?.pnl;
   const items = filterReport(
-    reportTransactions,
+    report.data?.transactions ?? [],
     startBound,
     endBound,
     payment,
@@ -131,29 +153,35 @@ export default function Reports() {
   const currentPage = Math.min(page, pages);
   const rows = filtered.slice((currentPage - 1) * 6, currentPage * 6);
 
-  // Filtered Refunds for Sub-page 4: Refund Produk Pembeli
-  const filteredRefunds = initialCustomerRefunds.filter((item) => {
-    const matchesHandling =
-      refundHandlingFilter === "all" ||
-      item.stockHandling === refundHandlingFilter;
-    const term = search.trim().toLowerCase();
-    const matchesSearch =
-      !term ||
-      `${item.id} ${item.receiptNo} ${item.customerName} ${item.productName} ${item.sku} ${item.cashier}`
-        .toLowerCase()
-        .includes(term);
-    return matchesHandling && matchesSearch;
-  });
-  const totalRefundAmount = initialCustomerRefunds.reduce(
-    (sum, item) => sum + item.refundAmount,
-    0,
+  // Retur penjualan dari backend, satu baris per barang yang diretur.
+  const returns = report.data?.returns ?? [];
+  const refundRows = returns.flatMap((ret) =>
+    ret.items.map((item, index) => ({ key: `${ret.id}-${index}`, ret, item })),
   );
-  const restockedRefundUnits = initialCustomerRefunds
-    .filter((item) => item.stockHandling === "Kembali ke stok aktif")
-    .reduce((sum, item) => sum + item.quantity, 0);
-  const quarantinedRefundUnits = initialCustomerRefunds
-    .filter((item) => item.stockHandling === "Karantina barang rusak")
-    .reduce((sum, item) => sum + item.quantity, 0);
+  const refundTerm = search.trim().toLowerCase();
+  const filteredRefunds = refundRows.filter(
+    ({ ret, item }) =>
+      (refundHandlingFilter === "all" || item.condition === refundHandlingFilter) &&
+      (!refundTerm ||
+        `RTN-${ret.id} ${ret.original_sale_number} ${item.product_name} ${item.product_sku} ${ret.actor_name ?? ""}`
+          .toLowerCase()
+          .includes(refundTerm)),
+  );
+  const totalRefundAmount = returns.reduce((sum, ret) => sum + ret.refund_due, 0);
+  const unitsWith = (condition: "resellable" | "damaged") =>
+    refundRows
+      .filter((row) => row.item.condition === condition)
+      .reduce((sum, row) => sum + Number(row.item.quantity), 0);
+  const restockedRefundUnits = unitsWith("resellable");
+  const quarantinedRefundUnits = unitsWith("damaged");
+
+  // Ringkasan keuangan dari /reports/profit-loss (sudah dikurangi retur).
+  const netSales = pnl ? Number(pnl.net_sales) : summary.revenue;
+  const hppValue = pnl?.hpp == null ? null : Number(pnl.hpp);
+  const grossProfit = pnl?.gross_profit == null ? null : Number(pnl.gross_profit);
+  const netProfit = pnl?.simple_net_profit == null ? null : Number(pnl.simple_net_profit);
+  const amount = (value: number | null) =>
+    value === null ? "Belum lengkap" : formatRupiah(value);
 
   // Daily Sold Items List & Totals
   const availableDays = [
@@ -258,13 +286,13 @@ export default function Reports() {
       label:
         step === 1
           ? dateLabel(from)
-          : `${Number(from.slice(8))}–${Number(to.slice(8))} ${from.slice(5, 7) === "10" ? "Okt" : "Sep"}`,
+          : `${dateLabel(from)}–${dateLabel(to)}`,
       value: summary.completed
         .filter((item) => item.date >= from && item.date <= to)
         .reduce((sum, item) => sum + transactionTotal(item), 0),
     });
   }
-  const methods = ["Tunai", "QRIS", "Transfer"].map((name) => {
+  const methods = ["Tunai", "QRIS", "Tunai + QRIS"].map((name) => {
     const transactions = summary.completed.filter(
       (item) => item.payment === name,
     );
@@ -351,7 +379,7 @@ export default function Reports() {
         </div>
       </section>
 
-      {activeView !== "refunds" && (
+      {(
         <section className="report-filters" aria-label="Filter laporan">
           <div className="report-filter-left">
             <CalendarDays size={16} />
@@ -361,7 +389,7 @@ export default function Reports() {
               ariaLabel="Periode laporan"
               value={period}
               options={[
-                ...reportPeriods,
+                ...presets,
                 { value: "custom", label: "Pilih tanggal (Custom)" },
               ]}
               onChange={(value) => {
@@ -411,7 +439,7 @@ export default function Reports() {
             value={payment}
             options={[
               { value: "all", label: "Semua pembayaran" },
-              ...["Tunai", "QRIS", "Transfer"].map((value) => ({
+              ...["Tunai", "QRIS", "Tunai + QRIS"].map((value) => ({
                 value,
                 label: value,
               })),
@@ -449,15 +477,15 @@ export default function Reports() {
           {[
             {
               label: "Total penjualan",
-              value: formatRupiah(summary.revenue),
-              caption: "Omzet transaksi selesai",
+              value: formatRupiah(netSales),
+              caption: "Penjualan bersih setelah retur",
               icon: Banknote,
               tone: "blue",
             },
             {
               label: "Laba kotor",
-              value: formatRupiah(summary.profit),
-              caption: "Penjualan dikurangi modal barang",
+              value: amount(grossProfit),
+              caption: "Penjualan bersih dikurangi HPP",
               icon: ChartNoAxesCombined,
               tone: "green",
             },
@@ -493,15 +521,15 @@ export default function Reports() {
           {[
             {
               label: "Total refund tercatat",
-              value: `${initialCustomerRefunds.length} struk`,
-              caption: "Telah diverifikasi struk POS asli",
+              value: `${returns.length} retur`,
+              caption: "Dicatat kasir dari struk asal",
               icon: RotateCcw,
               tone: "blue",
             },
             {
               label: "Total dana dikembalikan",
               value: formatRupiah(totalRefundAmount),
-              caption: "Tunai & QRIS kepada pembeli",
+              caption: "Uang kembali ke pembeli",
               icon: Banknote,
               tone: "green",
             },
@@ -515,7 +543,7 @@ export default function Reports() {
             {
               label: "Karantina barang rusak",
               value: `${quarantinedRefundUnits} unit`,
-              caption: "Cacat produksi / tidak dijual",
+              caption: "Rusak, tidak masuk stok",
               icon: Boxes,
               tone: "amber",
             },
@@ -664,30 +692,38 @@ export default function Reports() {
               </div>
               <dl className="report-profit">
                 <div>
-                  <dt>Total penjualan</dt>
-                  <dd>{formatRupiah(summary.revenue)}</dd>
+                  <dt>Penjualan bersih</dt>
+                  <dd>{formatRupiah(netSales)}</dd>
                 </div>
                 <div>
                   <dt>Harga pokok penjualan</dt>
-                  <dd>{formatRupiah(summary.cost)}</dd>
+                  <dd>{amount(hppValue)}</dd>
                 </div>
                 <div className="report-profit-total">
                   <dt>Laba kotor</dt>
-                  <dd>{formatRupiah(summary.profit)}</dd>
+                  <dd>{amount(grossProfit)}</dd>
                 </div>
                 <div>
                   <dt>Margin laba kotor</dt>
                   <dd>
-                    {(summary.revenue
-                      ? (summary.profit / summary.revenue) * 100
-                      : 0
-                    ).toLocaleString("id-ID", { maximumFractionDigits: 1 })}
-                    %
+                    {pnl?.margin_percentage == null
+                      ? "—"
+                      : `${Number(pnl.margin_percentage).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`}
                   </dd>
+                </div>
+                <div>
+                  <dt>Biaya operasional</dt>
+                  <dd>{formatRupiah(Number(pnl?.operating_expenses ?? 0))}</dd>
+                </div>
+                <div className="report-profit-total">
+                  <dt>Laba bersih sederhana</dt>
+                  <dd>{amount(netProfit)}</dd>
                 </div>
               </dl>
               <p className="report-profit-note">
-                Laba kotor belum memperhitungkan biaya operasional dan pajak.
+                {pnl && pnl.missing_cost_lines > 0
+                  ? `${pnl.missing_cost_lines} baris penjualan belum punya HPP (stok awal tanpa nilai), jadi laba belum lengkap. `
+                  : "HPP bersifat sementara mengikuti kebijakan valuasi; laba bersih belum termasuk pajak. "}
                 Lihat{" "}
                 <Link
                   to="/reports?view=refunds"
@@ -1089,7 +1125,7 @@ export default function Reports() {
               <input
                 type="search"
                 aria-label="Cari refund produk pembeli"
-                placeholder="Cari no. refund, no. struk, nama pembeli, atau produk…"
+                placeholder="Cari no. retur, no. struk, kasir, atau produk…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -1100,14 +1136,8 @@ export default function Reports() {
               value={refundHandlingFilter}
               options={[
                 { value: "all", label: "Semua perlakuan stok" },
-                {
-                  value: "Kembali ke stok aktif",
-                  label: "Kembali ke stok aktif",
-                },
-                {
-                  value: "Karantina barang rusak",
-                  label: "Karantina barang rusak",
-                },
+                { value: "resellable", label: conditionLabel.resellable },
+                { value: "damaged", label: conditionLabel.damaged },
               ]}
               onChange={setRefundHandlingFilter}
             />
@@ -1121,8 +1151,8 @@ export default function Reports() {
             <table className="report-table">
               <thead>
                 <tr>
-                  <th>NO. REFUND &amp; WAKTU</th>
-                  <th>PEMBELI &amp; KASIR</th>
+                  <th>NO. RETUR &amp; WAKTU</th>
+                  <th>KASIR &amp; STRUK ASAL</th>
                   <th>PRODUK DIREFUND</th>
                   <th>ALASAN &amp; PERLAKUAN STOK</th>
                   <th className="report-amount">NILAI REFUND</th>
@@ -1130,48 +1160,50 @@ export default function Reports() {
                 </tr>
               </thead>
               <tbody>
-                {filteredRefunds.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <strong>{item.id}</strong>
-                      <small>
-                        {formatMovementDate(item.refundDate)} ·{" "}
-                        {item.refundTime}
-                      </small>
-                    </td>
-                    <td>
-                      <strong>{item.customerName}</strong>
-                      <small>Kasir: {item.cashier}</small>
-                    </td>
-                    <td>
-                      <strong>
-                        {item.productName} ({item.quantity} {item.unit})
-                      </strong>
-                      <small>SKU: {item.sku}</small>
-                    </td>
-                    <td className="report-cell-wrap">
-                      <strong>{item.reason}</strong>
-                      <small>{item.stockHandling}</small>
-                    </td>
-                    <td className="report-amount">
-                      <strong>{formatRupiah(item.refundAmount)}</strong>
-                      <small>{item.paymentMethod}</small>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="report-proof-pill"
-                        onClick={() => {
-                          setSelectedRefund(item);
-                          refundDialog.current?.showModal();
-                        }}
-                      >
-                        <ReceiptText size={13} />
-                        Detail &amp; struk {item.receiptNo}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {filteredRefunds.map(({ key, ret, item }) => {
+                  const at = new Date(ret.returned_at);
+                  return (
+                    <tr key={key}>
+                      <td>
+                        <strong>RTN-{ret.id}</strong>
+                        <small>
+                          {fullDateLabel(storeDay(at))} · {storeTime(at)}
+                        </small>
+                      </td>
+                      <td>
+                        <strong>{ret.actor_name ?? "—"}</strong>
+                        <small>Struk asal: {ret.original_sale_number}</small>
+                      </td>
+                      <td>
+                        <strong>
+                          {item.product_name} ({Number(item.quantity)} {item.unit_code})
+                        </strong>
+                        <small>SKU: {item.product_sku}</small>
+                      </td>
+                      <td className="report-cell-wrap">
+                        <strong>{ret.reason}</strong>
+                        <small>{conditionLabel[item.condition]}</small>
+                      </td>
+                      <td className="report-amount">
+                        <strong>{formatRupiah(item.refund_amount)}</strong>
+                        <small>{refundStatus(ret)}</small>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="report-proof-pill"
+                          onClick={() => {
+                            setSelectedRefund(ret);
+                            refundDialog.current?.showModal();
+                          }}
+                        >
+                          <ReceiptText size={13} />
+                          Detail retur
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1195,8 +1227,22 @@ export default function Reports() {
         </section>
       )}
 
+      {report.isPending && (
+        <p className="report-footnote" role="status">
+          Memuat laporan dari transaksi toko…
+        </p>
+      )}
+      {report.isError && (
+        <p className="report-footnote" role="alert">
+          Laporan gagal dimuat:{" "}
+          {report.error instanceof ApiError
+            ? report.error.message
+            : "periksa koneksi lalu muat ulang."}
+        </p>
+      )}
       <p className="report-footnote">
-        Data ilustrasi untuk mencoba laporan. Belum terhubung ke transaksi toko.
+        Angka dari transaksi toko per hari WIB. HPP masih sementara
+        (provisional); HPP per barang adalah pembagian HPP transaksi menurut nilai jual.
       </p>
 
       <dialog
@@ -1222,7 +1268,7 @@ export default function Reports() {
             <div className="report-detail-meta">
               <div>
                 <strong>
-                  {dateLabel(selected.date)} 2026 · {selected.time}
+                  {fullDateLabel(selected.date)} · {selected.time}
                 </strong>
                 <small>
                   Kasir: {selected.cashier} · Metode: {selected.payment}
@@ -1256,6 +1302,13 @@ export default function Reports() {
               <p className="report-cancel-note">
                 Transaksi dibatalkan dan tidak dihitung dalam omzet, laba kotor,
                 atau produk terjual.
+                {selected.cancellation && (
+                  <>
+                    {" "}
+                    Alasan: {selected.cancellation.reason}
+                    {selected.cancellation.by && ` (${selected.cancellation.by})`}
+                  </>
+                )}
               </p>
             )}
             <footer>
@@ -1281,14 +1334,14 @@ export default function Reports() {
           <>
             <header>
               <div>
-                <p>DETAIL REFUND &amp; BUKTI STRUK POS</p>
+                <p>DETAIL RETUR PENJUALAN</p>
                 <h2 id="report-refund-title">
-                  {selectedRefund.id} · {selectedRefund.receiptNo}
+                  RTN-{selectedRefund.id} · {selectedRefund.original_sale_number}
                 </h2>
               </div>
               <button
                 type="button"
-                aria-label="Tutup bukti struk"
+                aria-label="Tutup detail retur"
                 onClick={() => refundDialog.current?.close()}
               >
                 <X size={18} />
@@ -1296,46 +1349,46 @@ export default function Reports() {
             </header>
             <div className="report-detail-meta">
               <div>
-                <strong>
-                  Pembeli: {selectedRefund.customerName} (Kasir:{" "}
-                  {selectedRefund.cashier})
-                </strong>
+                <strong>Kasir: {selectedRefund.actor_name ?? "—"}</strong>
                 <small>
-                  Kode Verifikasi Struk: {selectedRefund.receiptCode} · Waktu
-                  Struk: {formatMovementDate(selectedRefund.receiptDate)}{" "}
-                  {selectedRefund.receiptTime}
+                  Waktu retur:{" "}
+                  {fullDateLabel(storeDay(new Date(selectedRefund.returned_at)))}{" "}
+                  {storeTime(new Date(selectedRefund.returned_at))}
                 </small>
               </div>
-              <span className="report-status complete">
+              <span
+                className={`report-status ${selectedRefund.refund_status === "AWAITING_MANUAL_RECORD" ? "cancelled" : "complete"}`}
+              >
                 <FileCheck2 size={13} />
-                Struk Terverifikasi
+                {refundStatus(selectedRefund)}
               </span>
             </div>
             <div className="report-line-items">
-              {selectedRefund.receiptLines.map((line) => (
-                <div key={line.name}>
+              {selectedRefund.items.map((line, index) => (
+                <div key={index}>
                   <span>
-                    <strong>{line.name}</strong>
+                    <strong>{line.product_name}</strong>
                     <small>
-                      {line.qty} × {formatRupiah(line.unitPrice)} (Item pada
-                      struk asli)
+                      {Number(line.quantity)} {line.unit_code} ·{" "}
+                      {conditionLabel[line.condition]}
                     </small>
                   </span>
-                  <strong>{formatRupiah(line.qty * line.unitPrice)}</strong>
+                  <strong>{formatRupiah(line.refund_amount)}</strong>
                 </div>
               ))}
             </div>
             <p className="report-cancel-note">
-              <strong>Item Direfund:</strong> {selectedRefund.productName} (
-              {selectedRefund.quantity} {selectedRefund.unit}) ·{" "}
-              <strong>Alasan:</strong> {selectedRefund.reason} ·{" "}
-              <strong>Stok:</strong> {selectedRefund.stockHandling}
+              <strong>Alasan:</strong> {selectedRefund.reason}
+              {selectedRefund.refund && (
+                <>
+                  {" "}
+                  · <strong>Bukti:</strong> {selectedRefund.refund.reference}
+                </>
+              )}
             </p>
             <div className="report-dialog-total">
-              <span>
-                Total Dana Dikembalikan ({selectedRefund.paymentMethod})
-              </span>
-              <strong>{formatRupiah(selectedRefund.refundAmount)}</strong>
+              <span>Total uang kembali ke pembeli</span>
+              <strong>{formatRupiah(selectedRefund.refund_due)}</strong>
             </div>
             <footer>
               <button

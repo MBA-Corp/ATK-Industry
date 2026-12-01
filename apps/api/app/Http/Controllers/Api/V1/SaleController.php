@@ -10,6 +10,7 @@ use App\Http\Requests\StoreSaleRequest;
 use App\Http\Resources\SaleReceiptResource;
 use App\Http\Resources\SaleResource;
 use App\Models\Sale;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,11 +20,21 @@ class SaleController extends Controller
     public function index(
         Request $request
     ): JsonResponse {
+        $request->validate([
+            'date_from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'date_to' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+        ]);
+
         $query = Sale::query()
             ->with([
                 'terminal:id,terminal_uuid,name',
                 'cashier:id,name,username',
             ]);
+
+        // Laporan owner butuh item & pembayaran per transaksi tanpa N+1 request.
+        if ($request->boolean('with_lines')) {
+            $query->with(['items', 'payments', 'cancellation.cancelledBy']);
+        }
 
         if ($request->filled('status')) {
             $query->where(
@@ -48,19 +59,20 @@ class SaleController extends Controller
             );
         }
 
+        // Tanggal mengikuti hari toko (WIB), sama dengan endpoint laporan; sold_at disimpan UTC.
         if ($request->filled('date_from')) {
-            $query->whereDate(
+            $query->where(
                 'sold_at',
                 '>=',
-                $request->query('date_from')
+                CarbonImmutable::parse($request->query('date_from'), 'Asia/Jakarta')->utc()
             );
         }
 
         if ($request->filled('date_to')) {
-            $query->whereDate(
+            $query->where(
                 'sold_at',
-                '<=',
-                $request->query('date_to')
+                '<',
+                CarbonImmutable::parse($request->query('date_to'), 'Asia/Jakarta')->addDay()->utc()
             );
         }
 

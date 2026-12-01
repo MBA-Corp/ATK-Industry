@@ -78,9 +78,12 @@ export function useInventoryMovements([start, end]: [string, string]) {
   return useQuery({
     queryKey: ["inventory-movements", start, end],
     queryFn: async (): Promise<InventoryMovement[]> => {
+      // occurred_at disimpan UTC; batas hari toko (WIB) dikonversi dulu.
+      const utc = (local: string) =>
+        new Date(`${local}+07:00`).toISOString().slice(0, 19).replace("T", " ");
       const params = new URLSearchParams({
-        date_from: `${start} 00:00:00`,
-        date_to: `${end} 23:59:59`,
+        date_from: utc(`${start}T00:00:00`),
+        date_to: utc(`${end}T23:59:59`),
       });
       const rows = await apiAllPages<ApiMovement>(
         `/api/v1/inventory/movements?${params}`,

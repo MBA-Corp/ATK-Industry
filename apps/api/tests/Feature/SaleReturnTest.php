@@ -56,6 +56,23 @@ class SaleReturnTest extends TestCase
         $this->actingAs(User::factory()->create())->getJson("/api/v1/sales/{$sale->id}/returns")->assertForbidden();
     }
 
+    public function test_owner_lists_returns_by_store_day(): void
+    {
+        [$user, , , $sale] = $this->retailFixture();
+        $this->actingAs($user)->postJson("/api/v1/sales/{$sale->id}/returns", $this->payload($sale->items->first()->id))->assertOk();
+        $owner = User::factory()->create();
+        $owner->roles()->attach(DB::table('roles')->where('code', 'owner')->value('id'));
+        $today = now('Asia/Jakarta')->toDateString();
+
+        $this->actingAs($owner)->getJson("/api/v1/sale-returns?date_from={$today}&date_to={$today}")->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.original_sale_number', $sale->sale_number)
+            ->assertJsonPath('data.0.actor_name', $user->name);
+        $this->getJson('/api/v1/sale-returns?date_from=2000-01-01&date_to=2000-01-01')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/sale-returns')->assertUnprocessable();
+        $this->actingAs(User::factory()->create())->getJson("/api/v1/sale-returns?date_from={$today}&date_to={$today}")->assertForbidden();
+    }
+
     public function test_damaged_return_does_not_restock_and_overreturn_rolls_back(): void
     {
         [$user, $product, $pu, $sale] = $this->retailFixture();

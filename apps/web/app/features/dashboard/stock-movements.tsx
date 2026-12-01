@@ -1,28 +1,18 @@
 import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, ArrowRight } from "lucide-react";
 import { Link } from "react-router";
-import type { DashboardPeriod } from "./dashboard.mock";
 import {
-  inventoryStockMovements,
-  isMovementInPeriod,
-} from "~/features/inventory/inventory.mock";
+  formatMovementDate,
+  useInventoryMovements,
+} from "~/features/inventory/inventory.movements";
 
-export function StockMovements({
-  period,
-  customStart = "2026-09-25",
-  customEnd = "2026-10-01",
-}: {
-  period: DashboardPeriod;
-  customStart?: string;
-  customEnd?: string;
-}) {
+export function StockMovements({ start, end }: { start: string; end: string }) {
   const [direction, setDirection] = useState<"in" | "out">("in");
-  const periodMovements = inventoryStockMovements.filter((movement) =>
-    isMovementInPeriod(movement, period, customStart, customEnd),
-  );
-  const visibleMovements = periodMovements.filter(
-    (movement) => movement.direction === direction,
-  );
+  const movements = useInventoryMovements([start, end]);
+  const periodMovements = movements.data ?? [];
+  const visibleMovements = periodMovements
+    .filter((movement) => movement.direction === direction)
+    .slice(0, 8);
 
   return (
     <article className="dashboard-panel movement-panel">
@@ -55,13 +45,19 @@ export function StockMovements({
               </span>
               <strong>
                 {count}
-                <small> aktivitas contoh</small>
+                <small> aktivitas</small>
               </strong>
             </button>
           );
         })}
       </div>
       <div className="movement-list" aria-live="polite">
+        {movements.isPending && <p className="movement-empty">Memuat pergerakan stok…</p>}
+        {movements.isError && (
+          <p className="movement-empty" role="alert">
+            Pergerakan stok gagal dimuat.
+          </p>
+        )}
         {visibleMovements.map((movement) => (
           <div className="movement-row" key={movement.id}>
             <span className={`movement-icon ${movement.direction}`}>
@@ -77,19 +73,16 @@ export function StockMovements({
                 {movement.source} · {movement.reference}
               </span>
               <small>
-                {movement.date.slice(8)}{" "}
-                {movement.date.slice(5, 7) === "10" ? "Okt" : "Sep"} ·{" "}
-                {movement.time}
+                {formatMovementDate(movement.date)} · {movement.time}
               </small>
             </div>
             <span className={`movement-quantity ${movement.direction}`}>
               {movement.direction === "in" ? "+" : "−"}
               {movement.quantity}
-              <small>{movement.unit}</small>
             </span>
           </div>
         ))}
-        {visibleMovements.length === 0 && (
+        {movements.isSuccess && visibleMovements.length === 0 && (
           <p className="movement-empty">
             Belum ada barang {direction === "in" ? "masuk" : "keluar"} pada
             periode ini.

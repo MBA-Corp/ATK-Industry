@@ -6,6 +6,7 @@ use App\Actions\Sales\RecordManualRefundAction;
 use App\Actions\Sales\ReturnSaleAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSaleReturnRequest;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,21 @@ class SaleReturnController extends Controller
             ->pluck('id')->map(fn (int $id) => $this->show($id)->getData()->data)->all()]);
     }
 
+    /** Semua retur dalam rentang hari toko (WIB), untuk laporan owner. */
+    public function all(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'date_from' => ['required', 'date_format:Y-m-d'],
+            'date_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+        ]);
+        $ids = DB::table('sale_returns')
+            ->where('returned_at', '>=', CarbonImmutable::parse($data['date_from'], 'Asia/Jakarta')->utc())
+            ->where('returned_at', '<', CarbonImmutable::parse($data['date_to'], 'Asia/Jakarta')->addDay()->utc())
+            ->orderByDesc('returned_at')->limit(1000)->pluck('id');
+
+        return response()->json(['data' => $ids->map(fn (int $id) => $this->show($id)->getData()->data)->all()]);
+    }
+
     public function show(int $returnId): JsonResponse
     {
         $return = DB::table('sale_returns')->where('id', $returnId)->first([
@@ -40,6 +56,7 @@ class SaleReturnController extends Controller
         ]);
         abort_if($return === null, 404);
         $return->original_sale_number = DB::table('sales')->where('id', $return->sale_id)->value('sale_number');
+        $return->actor_name = DB::table('users')->where('id', $return->actor_id)->value('name');
         $return->items = DB::table('sale_return_items as ri')->join('sale_items as si', 'si.id', '=', 'ri.sale_item_id')
             ->where('ri.sale_return_id', $returnId)->orderBy('ri.id')
             ->get(['ri.id', 'ri.sale_item_id', 'ri.quantity', 'ri.quantity_base', 'ri.condition',

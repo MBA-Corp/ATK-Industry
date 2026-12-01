@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -8,109 +9,176 @@ import {
   CalendarDays,
   CircleAlert,
   CreditCard,
-  FileCheck2,
   Package,
-  Printer,
   QrCode,
   ReceiptText,
   RotateCcw,
   Search,
   ShoppingBag,
-  X,
 } from "lucide-react";
 import { SelectMenu } from "~/components/select-menu";
+import { apiAllPages, apiJson } from "~/lib/api";
+import { summarizeReport, transactionTotal } from "~/features/reports/report";
 import {
-  bestSellingProducts,
-  dashboardPeriods,
-  formatRupiah,
-  lowStockProducts,
-  recentTransactions,
-  type DashboardPeriod,
-} from "~/features/dashboard/dashboard.mock";
-import {
-  formatMovementDate,
-  initialCustomerRefunds,
-  type CustomerRefund,
-} from "~/features/inventory/inventory.mock";
+  reportPresets,
+  storeDay,
+  storeTime,
+  useReport,
+} from "~/features/reports/report.data";
+import { formatRupiah } from "./format";
 import { StockMovements } from "./stock-movements";
 import { SalesChart } from "./sales-chart";
 
+type Alert = {
+  product_id: number;
+  sku: string;
+  base_unit_code: string | null;
+  stock_base: string;
+  reorder_threshold_base: string | null;
+  stock_status: string;
+};
+
+const dayLabel = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+const fullDay = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+const statusLabel: Record<string, string> = {
+  out_of_stock: "Habis",
+  critical: "Kritis",
+  reorder_needed: "Pesan ulang",
+};
+const conditionLabel = { resellable: "Kembali ke stok", damaged: "Rusak" };
+
+/** Produk yang stoknya di bawah titik pesan ulang, dari perhitungan safety stock/ROP backend. */
+function useRestockAlerts() {
+  return useQuery({
+    queryKey: ["owner-restock-alerts"],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const alerts: Alert[] = [];
+      let after = 0;
+      for (;;) {
+        const page = await apiJson<{ data: Alert[]; next_after_product_id: number | null }>(
+          `/api/v1/inventory/reorder-alerts?kind=reorder&per_page=100&after_product_id=${after}`,
+        );
+        alerts.push(...page.data);
+        if (page.next_after_product_id === null) break;
+        after = page.next_after_product_id;
+      }
+      const products = await apiAllPages<{ id: number; name: string }>("/api/v1/products");
+      const names = new Map(products.map((p) => [p.id, p.name]));
+      return alerts.map((alert) => ({ ...alert, name: names.get(alert.product_id) ?? alert.sku }));
+    },
+  });
+}
+
+/** Kelompokkan omzet harian; rentang panjang diringkas jadi ±7 titik agar grafik tetap terbaca. */
+function salesSeries(start: string, end: string, totals: Map<string, number>) {
+  const first = Date.parse(`${start}T00:00:00Z`);
+  const days = Math.max(1, Math.round((Date.parse(`${end}T00:00:00Z`) - first) / 86_400_000) + 1);
+  const step = days > 7 ? Math.ceil(days / 7) : 1;
+  const labels: string[] = [];
+  const values: number[] = [];
+  for (let offset = 0; offset < days; offset += step) {
+    const from = new Date(first + offset * 86_400_000).toISOString().slice(0, 10);
+    const to = new Date(first + Math.min(offset + step - 1, days - 1) * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    labels.push(step === 1 ? dayLabel(from) : `${dayLabel(from)}–${dayLabel(to)}`);
+    let sum = 0;
+    for (const [day, value] of totals) if (day >= from && day <= to) sum += value;
+    values.push(sum);
+  }
+  return { labels, values };
+}
+
 export function DashboardOverview() {
-  const [period, setPeriod] = useState<DashboardPeriod>("week");
-  const [customStart, setCustomStart] = useState("2026-09-25");
-  const [customEnd, setCustomEnd] = useState("2026-10-01");
+  const presets = reportPresets();
+  const [period, setPeriod] = useState("week");
+  const [customStart, setCustomStart] = useState(() => presets[0].start);
+  const [customEnd, setCustomEnd] = useState(() => presets[0].end);
   const [search, setSearch] = useState("");
   const [payment, setPayment] = useState("all");
-  const [selectedRefund, setSelectedRefund] = useState<CustomerRefund | null>(
-    null,
-  );
-  const refundDialogRef = useRef<HTMLDialogElement>(null);
 
-  const summary = dashboardPeriods[period];
-  const cashShare = Math.round(
-    (summary.cash / Math.max(1, summary.revenue)) * 100,
-  );
-  const qrisShare = 100 - cashShare;
-  const startBound = customStart <= customEnd ? customStart : customEnd;
-  const endBound = customStart <= customEnd ? customEnd : customStart;
-  const transactions = recentTransactions.filter((transaction) => {
-    const inPeriod =
-      period === "week"
-        ? true
-        : period === "month"
-          ? transaction.date.startsWith("2026-09")
-          : transaction.date >= startBound && transaction.date <= endBound;
-    return (
-      inPeriod &&
-      (payment === "all" || transaction.payment === payment) &&
-      `${transaction.id} ${transaction.cashier}`
-        .toLowerCase()
-        .includes(search.toLowerCase().trim())
-    );
-  });
+  const preset = presets.find((item) => item.value === period);
+  const startBound = preset?.start ?? (customStart <= customEnd ? customStart : customEnd);
+  const endBound = preset?.end ?? (customStart <= customEnd ? customEnd : customStart);
+  const periodName = preset?.label ?? "Rentang tanggal khusus";
 
-  const periodCaption =
-    period === "week"
-      ? "25 September – 1 Oktober 2026 · 7 hari terakhir"
-      : period === "month"
-        ? "1 – 30 September 2026 · Rekapitulasi bulanan"
-        : `${startBound} s/d ${endBound} · Rentang tanggal khusus`;
+  const report = useReport(startBound, endBound);
+  const alerts = useRestockAlerts();
+  const all = report.data?.transactions ?? [];
+  const pnl = report.data?.pnl;
+  const done = summarizeReport(all);
+  const revenue = pnl ? Number(pnl.net_sales) : done.revenue;
+  const cash = done.completed.reduce((sum, t) => sum + (t.paid?.cash ?? 0), 0);
+  const qris = done.completed.reduce((sum, t) => sum + (t.paid?.qris ?? 0), 0);
+  const paidTotal = cash + qris;
+  const cashShare = paidTotal ? Math.round((cash / paidTotal) * 100) : 0;
+  const qrisShare = paidTotal ? 100 - cashShare : 0;
+  // Keliling lingkaran r=68 ≈ 427; sisakan celah kecil antar busur.
+  const cashArc = paidTotal ? Math.max(0, (427 * cashShare) / 100 - (qris ? 5 : 0)) : 0;
+  const qrisArc = paidTotal ? Math.max(0, (427 * qrisShare) / 100 - (cash ? 5 : 0)) : 0;
+
+  const daily = new Map<string, number>();
+  for (const t of done.completed) daily.set(t.date, (daily.get(t.date) ?? 0) + transactionTotal(t));
+  const series = salesSeries(startBound, endBound, daily);
+
+  const transactions = [...all]
+    .filter(
+      (t) =>
+        (payment === "all" || t.payment === payment) &&
+        `${t.id} ${t.cashier}`.toLowerCase().includes(search.toLowerCase().trim()),
+    )
+    .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+  const best = done.products.slice(0, 3);
+  const returns = (report.data?.returns ?? []).slice(0, 5);
+  const lowStock = alerts.data ?? [];
 
   const stats = [
     {
-      label: "Total penjualan",
-      value: formatRupiah(summary.revenue),
+      label: "Penjualan bersih",
+      value: formatRupiah(revenue),
       icon: Banknote,
-      note: "Omzet pada periode terpilih",
+      note: "Omzet setelah dikurangi retur",
       link: "/reports",
       action: "Laporan penjualan",
       tone: "lime",
     },
     {
       label: "Transaksi penjualan",
-      value: summary.transactions.toLocaleString("id-ID"),
+      value: done.completed.length.toLocaleString("id-ID"),
       icon: ReceiptText,
-      note: "Transaksi berhasil diselesaikan",
+      note: `${all.length - done.completed.length} transaksi dibatalkan`,
       link: "/reports?view=transactions",
       action: "Rincian transaksi",
       tone: "neutral",
     },
     {
-      label: "Produk terjual",
-      value: summary.sold.toLocaleString("id-ID"),
+      label: "Barang terjual",
+      value: done.sold.toLocaleString("id-ID"),
       icon: ShoppingBag,
-      note: "Dalam satuan dasar produk",
+      note: "Jumlah per satuan jual",
       link: "/reports?view=daily",
       action: "Terjual harian & total",
       tone: "neutral",
     },
     {
-      label: "Stok perlu perhatian",
-      value: String(lowStockProducts.length),
+      label: "Stok perlu restock",
+      value: alerts.isSuccess ? String(lowStock.length) : "…",
       icon: Package,
-      note: "Stok di bawah batas minimum (1–8 unit)",
+      note: "Di bawah titik pesan ulang (ROP)",
       link: "#stock-alerts",
-      action: "Lihat produk menipis",
+      action: "Lihat produk",
       tone: "cream",
     },
   ];
@@ -121,7 +189,9 @@ export function DashboardOverview() {
         <div>
           <p className="dashboard-eyebrow">RINGKASAN OPERASIONAL</p>
           <h1>Ringkasan toko</h1>
-          <p>{periodCaption}</p>
+          <p>
+            {fullDay(startBound)} – {fullDay(endBound)} · {periodName}
+          </p>
         </div>
         <div className="dashboard-period-controls">
           <SelectMenu
@@ -130,24 +200,20 @@ export function DashboardOverview() {
             icon={<CalendarDays size={15} />}
             value={period}
             options={[
-              { value: "week", label: "7 hari terakhir" },
-              { value: "month", label: "September 2026" },
+              ...presets.map(({ value, label }) => ({ value, label })),
               { value: "custom", label: "Pilih tanggal (Custom)" },
             ]}
             onChange={setPeriod}
           />
           {period === "custom" && (
-            <div
-              className="custom-date-bar"
-              role="group"
-              aria-label="Rentang tanggal khusus"
-            >
+            <div className="custom-date-bar" role="group" aria-label="Rentang tanggal khusus">
               <label>
                 Dari
                 <input
                   type="date"
                   aria-label="Dari tanggal"
                   value={customStart}
+                  max={storeDay()}
                   onChange={(e) => setCustomStart(e.target.value)}
                 />
               </label>
@@ -157,6 +223,7 @@ export function DashboardOverview() {
                   type="date"
                   aria-label="Sampai tanggal"
                   value={customEnd}
+                  max={storeDay()}
                   onChange={(e) => setCustomEnd(e.target.value)}
                 />
               </label>
@@ -164,6 +231,12 @@ export function DashboardOverview() {
           )}
         </div>
       </header>
+
+      {report.isError && (
+        <p className="dashboard-data-note" role="alert">
+          Ringkasan gagal dimuat. Periksa koneksi lalu muat ulang halaman.
+        </p>
+      )}
 
       <section className="dashboard-stats" aria-label="Ringkasan operasional">
         {stats.map(({ label, value, icon: Icon, note, link, action, tone }) => (
@@ -174,7 +247,7 @@ export function DashboardOverview() {
               </span>
               <span className="stat-label">{label}</span>
             </div>
-            <div className="stat-value">{value}</div>
+            <div className="stat-value">{report.isPending && label !== "Stok perlu restock" ? "…" : value}</div>
             <p>{note}</p>
             <Link to={link}>
               {action}
@@ -189,29 +262,25 @@ export function DashboardOverview() {
           <div className="panel-heading">
             <div>
               <h2>Tren penjualan</h2>
-              <p>Pergerakan omzet harian pada periode terpilih</p>
+              <p>Omzet transaksi selesai per hari (WIB)</p>
             </div>
-            <span className="panel-period">{summary.label}</span>
+            <span className="panel-period">{periodName}</span>
           </div>
           <div className="sales-summary">
-            <strong>{formatRupiah(summary.revenue)}</strong>
+            <strong>{formatRupiah(done.revenue)}</strong>
             <span>
               <i />
-              Total penjualan
+              Total penjualan kotor
             </span>
           </div>
-          <SalesChart
-            key={period}
-            values={summary.sales}
-            labels={summary.labels}
-          />
+          <SalesChart key={`${startBound}-${endBound}`} values={series.values} labels={series.labels} />
         </article>
 
         <article className="dashboard-panel payment-panel">
           <div className="panel-heading">
             <div>
               <h2>Metode pembayaran</h2>
-              <p>Distribusi penerimaan ({summary.label})</p>
+              <p>Distribusi penerimaan ({periodName})</p>
             </div>
             <CreditCard size={17} />
           </div>
@@ -221,40 +290,37 @@ export function DashboardOverview() {
             aria-label={`Penerimaan tunai ${cashShare} persen, QRIS ${qrisShare} persen`}
           >
             <svg viewBox="0 0 180 180">
-              <circle
-                cx="90"
-                cy="90"
-                r="68"
-                fill="none"
-                stroke="#f1f1f1"
-                strokeWidth="23"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r="68"
-                fill="none"
-                stroke="#1f1d3d"
-                strokeWidth="23"
-                strokeDasharray="267 427"
-                strokeLinecap="round"
-                transform="rotate(-90 90 90)"
-              />
-              <circle
-                cx="90"
-                cy="90"
-                r="68"
-                fill="none"
-                stroke="#c5b0f4"
-                strokeWidth="23"
-                strokeDasharray="143 427"
-                strokeDashoffset="-278"
-                strokeLinecap="round"
-                transform="rotate(-90 90 90)"
-              />
+              <circle cx="90" cy="90" r="68" fill="none" stroke="#f1f1f1" strokeWidth="23" />
+              {cashArc > 0 && (
+                <circle
+                  cx="90"
+                  cy="90"
+                  r="68"
+                  fill="none"
+                  stroke="#1f1d3d"
+                  strokeWidth="23"
+                  strokeDasharray={`${cashArc} 427`}
+                  strokeLinecap="round"
+                  transform="rotate(-90 90 90)"
+                />
+              )}
+              {qrisArc > 0 && (
+                <circle
+                  cx="90"
+                  cy="90"
+                  r="68"
+                  fill="none"
+                  stroke="#c5b0f4"
+                  strokeWidth="23"
+                  strokeDasharray={`${qrisArc} 427`}
+                  strokeDashoffset={-(427 * cashShare) / 100}
+                  strokeLinecap="round"
+                  transform="rotate(-90 90 90)"
+                />
+              )}
             </svg>
             <div>
-              <strong>{summary.transactions}</strong>
+              <strong>{done.completed.length}</strong>
               <span>transaksi selesai</span>
             </div>
           </div>
@@ -264,76 +330,66 @@ export function DashboardOverview() {
                 <i className="blue-dot" />
                 Tunai <small>{cashShare}%</small>
               </span>
-              <strong>{formatRupiah(summary.cash)}</strong>
+              <strong>{formatRupiah(cash)}</strong>
             </div>
             <div>
               <span>
                 <i className="purple-dot" />
                 QRIS <small>{qrisShare}%</small>
               </span>
-              <strong>{formatRupiah(summary.qris)}</strong>
+              <strong>{formatRupiah(qris)}</strong>
             </div>
           </div>
-          <p className="payment-footnote">
-            Pembayaran gabungan dihitung proporsional per metode.
-          </p>
+          <p className="payment-footnote">Pembayaran gabungan dihitung sesuai nominal tiap metode.</p>
         </article>
       </section>
 
-      <section
-        className="dashboard-movements-section"
-        aria-label="Pergerakan persediaan"
-      >
-        <StockMovements
-          period={period}
-          customStart={startBound}
-          customEnd={endBound}
-        />
+      <section className="dashboard-movements-section" aria-label="Pergerakan persediaan">
+        <StockMovements start={startBound} end={endBound} />
       </section>
 
       <section className="dashboard-detail-grid">
         <article className="dashboard-panel bestseller-panel">
           <div className="panel-heading">
             <div>
-              <h2>Produk terlaris &amp; terjual harian</h2>
-              <p>Unit terjual &amp; estimasi nilai · {summary.label}</p>
+              <h2>Produk terlaris</h2>
+              <p>Jumlah terjual &amp; nilai penjualan · {periodName}</p>
             </div>
             <Link to="/reports?view=daily" className="dashboard-text-link">
               Rekap harian
               <ArrowUpRight size={13} />
             </Link>
           </div>
-          {bestSellingProducts.map((product, index) => {
-            const soldCount =
-              period === "week" ? product.sold : product.soldMonth;
-            return (
-              <div className="bestseller-row" key={product.name}>
-                <span className={`product-rank ${product.color}`}>
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div className="bestseller-info">
-                  <strong>{product.name}</strong>
-                  <span>
-                    {product.category} · {formatRupiah(product.unitPrice)}/unit
-                  </span>
-                  <div className="product-bar">
-                    <i
-                      className={product.color}
-                      style={{ width: `${product.share}%` }}
-                    />
-                  </div>
-                </div>
-                <div className="bestseller-quantity">
-                  <strong>{soldCount} unit</strong>
-                  <small>{formatRupiah(soldCount * product.unitPrice)}</small>
+          {best.map((product, index) => (
+            <div className="bestseller-row" key={product.name}>
+              <span className={`product-rank ${["blue", "purple", "mint"][index]}`}>
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div className="bestseller-info">
+                <strong>{product.name}</strong>
+                <span>{formatRupiah(product.revenue)} penjualan</span>
+                <div className="product-bar">
+                  <i
+                    className={["blue", "purple", "mint"][index]}
+                    style={{ width: `${(product.quantity / best[0].quantity) * 100}%` }}
+                  />
                 </div>
               </div>
-            );
-          })}
+              <div className="bestseller-quantity">
+                <strong>{product.quantity.toLocaleString("id-ID")}</strong>
+                <small>terjual</small>
+              </div>
+            </div>
+          ))}
+          {!best.length && (
+            <p className="movement-empty">
+              {report.isPending ? "Memuat…" : "Belum ada penjualan pada periode ini."}
+            </p>
+          )}
           <div className="bestseller-daily-summary">
             <span>
-              Total barang terjual ({summary.label}):{" "}
-              <strong>{summary.sold.toLocaleString("id-ID")} unit</strong>
+              Total barang terjual ({periodName}):{" "}
+              <strong>{done.sold.toLocaleString("id-ID")}</strong>
             </span>
             <Link to="/reports?view=daily" className="dashboard-text-link">
               Daftar terjual harian <ArrowRight size={13} />
@@ -346,28 +402,39 @@ export function DashboardOverview() {
             <div>
               <h2>
                 <CircleAlert size={17} />
-                Stok menipis
+                Perlu restock
               </h2>
-              <p>Bandingkan sisa stok dengan batas maksimum kapasitas</p>
+              <p>Stok saat ini dibanding titik pesan ulang (ROP)</p>
             </div>
-            <span className="stock-count">{lowStockProducts.length} produk</span>
+            <span className="stock-count">{lowStock.length} produk</span>
           </div>
-          {lowStockProducts.map((product) => (
-            <div className="stock-row" key={product.sku}>
+          {lowStock.slice(0, 6).map((product) => (
+            <div className="stock-row" key={product.product_id}>
               <span className="stock-product-icon">
                 <Package size={17} />
               </span>
               <div>
                 <strong>{product.name}</strong>
                 <small>
-                  {product.sku} · Maks. {product.maxStock} {product.unit}
+                  {product.sku} · {statusLabel[product.stock_status] ?? product.stock_status}
                 </small>
               </div>
               <span className="stock-quantity">
-                {product.stock} / {product.maxStock} <small>{product.unit}</small>
+                {Number(product.stock_base)}
+                {product.reorder_threshold_base !== null &&
+                  ` / ROP ${Number(product.reorder_threshold_base)}`}{" "}
+                <small>{product.base_unit_code}</small>
               </span>
             </div>
           ))}
+          {alerts.isSuccess && !lowStock.length && (
+            <p className="movement-empty">Tidak ada produk di bawah titik pesan ulang.</p>
+          )}
+          {alerts.isError && (
+            <p className="movement-empty" role="alert">
+              Peringatan stok gagal dimuat.
+            </p>
+          )}
           <Link className="stock-action" to="/inventory">
             Periksa persediaan
             <ArrowRight size={15} />
@@ -375,82 +442,75 @@ export function DashboardOverview() {
         </article>
       </section>
 
-      {/* Panel Detail Refund Produk dari Pembeli & Bukti Struk di Dashboard Owner */}
       <section
         className="dashboard-panel transactions-panel dashboard-refunds-panel"
-        aria-label="Detail refund produk dari pembeli"
+        aria-label="Retur penjualan terbaru"
       >
         <div className="panel-heading transaction-heading">
           <div>
             <h2>
               <RotateCcw size={17} />
-              Detail refund produk dari pembeli (Bukti Struk)
+              Retur penjualan terbaru
             </h2>
-            <p>
-              Pantau pengembalian barang yang dicatat kasir beserta verifikasi bukti struk transaksi POS asli
-            </p>
+            <p>Pengembalian barang yang dicatat kasir pada periode ini</p>
           </div>
-          <Link
-            to="/reports?view=refunds"
-            className="dashboard-text-link"
-          >
-            Halaman refund <ArrowUpRight size={13} />
+          <Link to="/reports?view=refunds" className="dashboard-text-link">
+            Halaman retur <ArrowUpRight size={13} />
           </Link>
         </div>
         <div className="transaction-table-scroll">
           <table className="dashboard-table">
             <thead>
               <tr>
-                <th>NO. REFUND &amp; TANGGAL</th>
-                <th>PEMBELI &amp; KASIR</th>
-                <th>PRODUK DIREFUND</th>
-                <th>ALASAN &amp; PERLAKUAN STOK</th>
-                <th className="align-right">NILAI REFUND</th>
-                <th>BUKTI STRUK &amp; DETAIL</th>
+                <th>NO. RETUR &amp; WAKTU</th>
+                <th>KASIR &amp; STRUK ASAL</th>
+                <th>BARANG</th>
+                <th>ALASAN</th>
+                <th className="align-right">UANG KEMBALI</th>
               </tr>
             </thead>
             <tbody>
-              {initialCustomerRefunds.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <strong className="table-cell-title">{item.id}</strong>
-                    <small className="table-cell-sub">
-                      {formatMovementDate(item.refundDate)} · {item.refundTime}
-                    </small>
-                  </td>
-                  <td>
-                    <strong className="table-cell-title">{item.customerName}</strong>
-                    <small className="table-cell-sub">Kasir: {item.cashier}</small>
-                  </td>
-                  <td>
-                    <strong className="table-cell-title">{item.productName}</strong>
-                    <small className="table-cell-sub">
-                      {item.quantity} {item.unit} · {item.sku}
-                    </small>
-                  </td>
-                  <td className="table-cell-wrap">
-                    <span className="table-cell-title">{item.reason}</span>
-                    <small className="table-cell-sub">{item.stockHandling}</small>
-                  </td>
-                  <td className="align-right table-total">
-                    {formatRupiah(item.refundAmount)}
-                    <small className="table-cell-sub">{item.paymentMethod}</small>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="dashboard-refund-proof-btn"
-                      onClick={() => {
-                        setSelectedRefund(item);
-                        refundDialogRef.current?.showModal();
-                      }}
-                    >
-                      <ReceiptText size={13} />
-                      Detail &amp; struk {item.receiptNo}
-                    </button>
+              {returns.map((ret) => {
+                const at = new Date(ret.returned_at);
+                return (
+                  <tr key={ret.id}>
+                    <td>
+                      <strong className="table-cell-title">RTN-{ret.id}</strong>
+                      <small className="table-cell-sub">
+                        {dayLabel(storeDay(at))} · {storeTime(at)}
+                      </small>
+                    </td>
+                    <td>
+                      <strong className="table-cell-title">{ret.actor_name ?? "—"}</strong>
+                      <small className="table-cell-sub">{ret.original_sale_number}</small>
+                    </td>
+                    <td className="table-cell-wrap">
+                      {ret.items.map((item, index) => (
+                        <small className="table-cell-sub" key={index}>
+                          {item.product_name} · {Number(item.quantity)} {item.unit_code} ·{" "}
+                          {conditionLabel[item.condition]}
+                        </small>
+                      ))}
+                    </td>
+                    <td className="table-cell-wrap">
+                      <span className="table-cell-title">{ret.reason}</span>
+                    </td>
+                    <td className="align-right table-total">
+                      {formatRupiah(ret.refund_due)}
+                      <small className="table-cell-sub">
+                        {ret.refund ? "Sudah dicatat" : ret.refund_status === "NOT_DUE" ? "—" : "Belum dicatat"}
+                      </small>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!returns.length && (
+                <tr>
+                  <td colSpan={5} className="table-empty">
+                    {report.isPending ? "Memuat…" : "Tidak ada retur pada periode ini."}
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
@@ -460,7 +520,7 @@ export function DashboardOverview() {
         <div className="panel-heading transaction-heading">
           <div>
             <h2>Transaksi terbaru</h2>
-            <p>Aktivitas penjualan kasir ({summary.label})</p>
+            <p>Aktivitas penjualan kasir ({periodName})</p>
           </div>
           <div className="transaction-controls">
             <label className="transaction-search workspace-search">
@@ -501,7 +561,7 @@ export function DashboardOverview() {
             </thead>
             <tbody>
               {transactions.slice(0, 5).map((transaction) => (
-                <tr key={transaction.id}>
+                <tr key={transaction.saleId}>
                   <td>
                     <span className="transaction-id">
                       <span>
@@ -511,34 +571,25 @@ export function DashboardOverview() {
                     </span>
                   </td>
                   <td>
-                    {transaction.date.slice(8)}{" "}
-                    {transaction.date.slice(5, 7) === "10" ? "Okt" : "Sep"}
+                    {dayLabel(transaction.date)}
                     <span className="table-time">{transaction.time}</span>
                   </td>
                   <td>
-                    <span className="cashier-initial">
-                      {transaction.cashier[0]}
-                    </span>
+                    <span className="cashier-initial">{transaction.cashier[0]}</span>
                     {transaction.cashier}
                   </td>
-                  <td>{transaction.items} item</td>
+                  <td>{transaction.lines.length} item</td>
                   <td>
                     <span className="payment-method">
-                      {transaction.payment === "QRIS" ? (
-                        <QrCode size={14} />
-                      ) : (
-                        <Banknote size={14} />
-                      )}
+                      {transaction.payment === "QRIS" ? <QrCode size={14} /> : <Banknote size={14} />}
                       {transaction.payment}
                     </span>
                   </td>
-                  <td className="align-right table-total">
-                    {formatRupiah(transaction.total)}
-                  </td>
+                  <td className="align-right table-total">{formatRupiah(transactionTotal(transaction))}</td>
                   <td>
                     <span className="transaction-status">
                       <i />
-                      Selesai
+                      {transaction.status}
                     </span>
                   </td>
                 </tr>
@@ -546,8 +597,9 @@ export function DashboardOverview() {
               {transactions.length === 0 && (
                 <tr>
                   <td colSpan={7} className="table-empty">
-                    Tidak ada transaksi yang cocok. Coba kata kunci atau metode
-                    lain.
+                    {report.isPending
+                      ? "Memuat transaksi…"
+                      : "Tidak ada transaksi yang cocok. Coba kata kunci atau metode lain."}
                   </td>
                 </tr>
               )}
@@ -556,8 +608,7 @@ export function DashboardOverview() {
         </div>
         <div className="transaction-footer">
           <span role="status">
-            Menampilkan {Math.min(5, transactions.length)} dari{" "}
-            {transactions.length} transaksi contoh
+            Menampilkan {Math.min(5, transactions.length)} dari {transactions.length} transaksi
           </span>
           <Link to="/reports?view=transactions">
             Semua transaksi
@@ -565,129 +616,6 @@ export function DashboardOverview() {
           </Link>
         </div>
       </section>
-
-      {/* Dialog Detail Refund & Bukti Struk di Dashboard Owner */}
-      <dialog
-        ref={refundDialogRef}
-        className="dashboard-receipt-dialog"
-        aria-labelledby="dashboard-refund-title"
-      >
-        {selectedRefund && (
-          <div>
-            <header className="dashboard-receipt-header">
-              <div>
-                <p>DETAIL REFUND &amp; BUKTI STRUK POS</p>
-                <h2 id="dashboard-refund-title">
-                  {selectedRefund.id} · {selectedRefund.receiptNo}
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="dashboard-icon-button"
-                aria-label="Tutup detail refund"
-                onClick={() => refundDialogRef.current?.close()}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <div className="dashboard-receipt-paper">
-              <div className="dashboard-receipt-head">
-                <strong>ATK INDUSTRY — BUKTI STRUK POS ASLI</strong>
-                <span>Jl. Niaga Raya No. 12, Jakarta</span>
-                <small>
-                  Kode Verifikasi Struk: {selectedRefund.receiptCode}
-                </small>
-              </div>
-              <div className="dashboard-receipt-meta">
-                <div>
-                  <span>No. Struk Asal</span>
-                  <strong>{selectedRefund.receiptNo}</strong>
-                </div>
-                <div>
-                  <span>Waktu Transaksi Struk</span>
-                  <strong>
-                    {formatMovementDate(selectedRefund.receiptDate)} ·{" "}
-                    {selectedRefund.receiptTime}
-                  </strong>
-                </div>
-                <div>
-                  <span>Waktu Refund</span>
-                  <strong>
-                    {formatMovementDate(selectedRefund.refundDate)} ·{" "}
-                    {selectedRefund.refundTime}
-                  </strong>
-                </div>
-                <div>
-                  <span>Pembeli &amp; Kasir</span>
-                  <strong>
-                    {selectedRefund.customerName} (Kasir:{" "}
-                    {selectedRefund.cashier})
-                  </strong>
-                </div>
-              </div>
-              <div className="dashboard-receipt-lines">
-                <p>DAFTAR ITEM PADA STRUK ASLI</p>
-                {selectedRefund.receiptLines.map((line) => (
-                  <div key={line.name}>
-                    <span>
-                      {line.name} ({line.qty} × {formatRupiah(line.unitPrice)})
-                    </span>
-                    <strong>{formatRupiah(line.qty * line.unitPrice)}</strong>
-                  </div>
-                ))}
-              </div>
-              <div className="dashboard-receipt-verif">
-                <div className="dashboard-receipt-stamp">
-                  <FileCheck2 size={16} />
-                  <span>BUKTI STRUK TERVERIFIKASI · REFUND DISETUJUI</span>
-                </div>
-                <p>
-                  <strong>Produk Direfund:</strong> {selectedRefund.productName}{" "}
-                  ({selectedRefund.quantity} {selectedRefund.unit} · SKU:{" "}
-                  {selectedRefund.sku})
-                </p>
-                <p>
-                  <strong>Alasan Pembeli:</strong> {selectedRefund.reason}
-                </p>
-                <p>
-                  <strong>Perlakuan Stok:</strong>{" "}
-                  {selectedRefund.stockHandling}
-                </p>
-                <div className="dashboard-receipt-total">
-                  <span>
-                    Total Pengembalian ({selectedRefund.paymentMethod})
-                  </span>
-                  <strong>{formatRupiah(selectedRefund.refundAmount)}</strong>
-                </div>
-              </div>
-            </div>
-
-            <footer className="dashboard-receipt-footer">
-              <button
-                type="button"
-                className="dashboard-text-link"
-                onClick={() => window.print()}
-              >
-                <Printer size={14} />
-                Cetak bukti struk
-              </button>
-              <button
-                type="button"
-                className="dashboard-receipt-close-btn"
-                onClick={() => refundDialogRef.current?.close()}
-              >
-                Tutup detail
-              </button>
-            </footer>
-          </div>
-        )}
-      </dialog>
-
-      <p className="dashboard-data-note">
-        Data ilustrasi untuk pratinjau dashboard. Ringkasan ini belum terhubung
-        ke transaksi toko.
-      </p>
     </div>
   );
 }
