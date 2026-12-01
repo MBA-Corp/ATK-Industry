@@ -18,17 +18,18 @@ import {
 } from "lucide-react";
 import { EmptyState } from "~/components/empty-state";
 import { ErrorState } from "~/components/error-state";
+import { LoadingScreen } from "~/components/loading-screen";
 import { SelectMenu } from "~/components/select-menu";
 import { useToast } from "~/components/toast-provider";
 import { useProductsQuery } from "~/features/products/product.queries";
 import {
-  inventoryStockMovements,
-  inventoryPeriodLabels,
   formatMovementDate,
-  isMovementInPeriod,
+  periodLabel as describePeriod,
+  periodRange,
+  useInventoryMovements,
   type InventoryDirection,
   type InventoryPeriod,
-} from "~/features/inventory/inventory.mock";
+} from "~/features/inventory/inventory.movements";
 import {
   isOverMaxStock,
   lowStockThreshold,
@@ -65,8 +66,12 @@ export default function Inventory() {
 
   const notify = useToast();
   const [period, setPeriod] = useState<InventoryPeriod>("week");
-  const [customStart, setCustomStart] = useState("2026-09-25");
-  const [customEnd, setCustomEnd] = useState("2026-10-01");
+  const [customStart, setCustomStart] = useState(() =>
+    new Date(Date.now() - 6 * 86_400_000).toLocaleDateString("sv-SE"),
+  );
+  const [customEnd, setCustomEnd] = useState(() =>
+    new Date().toLocaleDateString("sv-SE"),
+  );
   const [filter, setFilter] = useState<StockFilter>("all");
   const [direction, setDirection] = useState<"all" | InventoryDirection>("all");
   const [category, setCategory] = useState("all");
@@ -106,20 +111,15 @@ export default function Inventory() {
       !isOverMaxStock(item.stock, getMax(item)),
   ).length;
 
-  const sortedMovements = useMemo(
-    () =>
-      [...inventoryStockMovements].sort((a, b) =>
-        `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`),
-      ),
-    [],
-  );
+  const range = periodRange(period, customStart, customEnd);
+  const movementsQuery = useInventoryMovements(range);
+  // API sudah mengurutkan dari yang terbaru dan hanya mengembalikan periode terpilih.
   const movements = useMemo(
-    () =>
-      sortedMovements.filter((item) =>
-        isMovementInPeriod(item, period, customStart, customEnd),
-      ),
-    [sortedMovements, period, customStart, customEnd],
+    () => movementsQuery.data ?? [],
+    [movementsQuery.data],
   );
+  const sortedMovements = movements;
+  const unitBySku = new Map(products.map((item) => [item.sku, item.unit]));
   const inMovementsCount = movements.filter(
     (item) => item.direction === "in",
   ).length;
@@ -202,10 +202,7 @@ export default function Inventory() {
     (currentMovementPage - 1) * movementPageSize,
     currentMovementPage * movementPageSize,
   );
-  const periodLabel =
-    period === "custom"
-      ? `${customStart} s/d ${customEnd}`
-      : inventoryPeriodLabels[period];
+  const periodLabel = describePeriod(period, range);
 
   function saveMaxStock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -266,7 +263,7 @@ export default function Inventory() {
                   <td>{item.user}</td>
                   <td className="print-number">
                     {item.direction === "in" ? "+" : "−"}
-                    {item.quantity} {item.unit}
+                    {item.quantity} {unitBySku.get(item.sku) ?? "unit"}
                   </td>
                 </tr>
               ))}
@@ -366,8 +363,8 @@ export default function Inventory() {
               icon={<CalendarDays size={15} />}
               value={period}
               options={[
-                { value: "week", label: inventoryPeriodLabels.week },
-                { value: "month", label: inventoryPeriodLabels.month },
+                { value: "week", label: "7 hari terakhir" },
+                { value: "month", label: "Bulan ini" },
                 { value: "custom", label: "Pilih tanggal (Custom)" },
               ]}
               onChange={(value) => {
@@ -432,7 +429,16 @@ export default function Inventory() {
               }}
             />
           </div>
-          {movementRows.length === 0 && (
+          {movementsQuery.isPending && <LoadingScreen />}
+          {movementsQuery.isError && (
+            <ErrorState
+              title="Riwayat pergerakan belum dapat dimuat"
+              description="Silakan periksa koneksi dan coba kembali."
+              onRetry={() => void movementsQuery.refetch()}
+              isRetrying={movementsQuery.isFetching}
+            />
+          )}
+          {movementsQuery.isSuccess && movementRows.length === 0 && (
             <EmptyState
               title="Aktivitas tidak ditemukan"
               description="Belum ada aktivitas yang cocok untuk periode ini."
@@ -513,7 +519,7 @@ export default function Inventory() {
                           >
                             {item.direction === "in" ? "+" : "-"}
                             {item.quantity}
-                            <small>{item.unit}</small>
+                            <small>{unitBySku.get(item.sku) ?? "unit"}</small>
                           </span>
                         </td>
                       </tr>
@@ -556,15 +562,8 @@ export default function Inventory() {
               </div>
             </>
           )}
-          <p className="inventory-demo-note">
-            Riwayat data contoh: {periodLabel}.
-          </p>
+          <p className="inventory-demo-note">Periode riwayat: {periodLabel}.</p>
         </section>
-
-        <p className="inventory-data-note">
-          Data riwayat pergerakan stok bersifat ilustrasi dan belum tersimpan di
-          database.
-        </p>
       </div>
     );
   }
@@ -579,7 +578,7 @@ export default function Inventory() {
         <header>
           <p>ATK INDUSTRY</p>
           <h1>Daftar Kondisi Stok</h1>
-          <p>Data contoh • {visibleStock.length} produk sesuai filter</p>
+          <p>{visibleStock.length} produk sesuai filter</p>
         </header>
         <p className="inventory-print-meta">
           Kategori: {category === "all" ? "Semua kategori" : category} ·
@@ -959,7 +958,7 @@ export default function Inventory() {
                             </span>
                           ) : (
                             <span className="inventory-no-movement">
-                              Belum ada pergerakan contoh
+                              Tidak ada pergerakan ({periodLabel.toLocaleLowerCase("id-ID")})
                             </span>
                           )}
                         </td>
@@ -1062,10 +1061,6 @@ export default function Inventory() {
           </form>
         )}
       </dialog>
-
-      <p className="inventory-data-note">
-        Data persediaan belum tersimpan atau diperbarui di database.
-      </p>
     </div>
   );
 }

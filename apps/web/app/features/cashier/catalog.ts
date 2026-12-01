@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiJson } from "~/lib/api";
+import { apiAllPages } from "~/lib/api";
 
 type CatalogProduct = {
   id: number;
@@ -16,22 +16,11 @@ type CatalogProduct = {
     is_base: boolean;
   }[];
 };
-async function pages<T>(path: string) {
-  const rows: T[] = [];
-  for (let page = 1; ; page++) {
-    const data = await apiJson<{ data: T[]; meta: { last_page: number } }>(
-      `/api/v1/${path}&per_page=100&page=${page}`,
-    );
-    rows.push(...data.data);
-    if (page >= data.meta.last_page) return rows;
-  }
-}
-
 async function catalog() {
   const [products, inventory] = await Promise.all([
-    pages<CatalogProduct>("products?is_active=1"),
-    pages<{ product: { id: number }; quantity_base: string }>(
-      "inventory?is_active=1",
+    apiAllPages<CatalogProduct>("/api/v1/products?is_active=1"),
+    apiAllPages<{ product: { id: number }; quantity_base: string }>(
+      "/api/v1/inventory?is_active=1",
     ),
   ]);
   const balances = new Map(

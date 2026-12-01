@@ -27,7 +27,10 @@ class AuthTest extends TestCase
             ->assertJsonPath('data.user.roles', ['owner'])
             ->assertJsonMissingPath('data.user.password');
 
-        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('users', 2);
+        $this->assertTrue(
+            User::where('username', 'kasir')->first()->hasRole('cashier')
+        );
     }
 
     public function test_registration_is_not_available(): void

@@ -15,14 +15,6 @@ class RbacSeeder extends Seeder
                 'code' => 'cashier',
             ],
             [
-                'name' => 'Manager',
-                'code' => 'manager',
-            ],
-            [
-                'name' => 'Supervisor',
-                'code' => 'supervisor',
-            ],
-            [
                 'name' => 'Owner',
                 'code' => 'owner',
             ],
@@ -112,6 +104,10 @@ class RbacSeeder extends Seeder
                 'name' => 'Manage Purchase Invoice',
                 'code' => 'purchase.invoice.manage',
             ],
+            [
+                'name' => 'Register Terminal',
+                'code' => 'terminal.create',
+            ],
         ];
 
         foreach ($permissions as $permission) {
@@ -125,19 +121,42 @@ class RbacSeeder extends Seeder
             );
         }
 
-        $ownerRoleId = DB::table('roles')
-            ->where('code', 'owner')
-            ->value('id');
+        // Hanya dua role: owner memantau (baca saja), kasir menjalankan semua operasional.
+        DB::table('roles')
+            ->whereIn('code', ['manager', 'supervisor'])
+            ->delete();
 
+        $this->syncRolePermissions('owner', [
+            'purchase.invoice.view',
+            'company_profile.update',
+        ]);
+        $this->syncRolePermissions(
+            'cashier',
+            array_values(array_diff(
+                array_column($permissions, 'code'),
+                ['company_profile.update']
+            ))
+        );
+    }
+
+    /** @param list<string> $codes */
+    private function syncRolePermissions(string $roleCode, array $codes): void
+    {
+        $roleId = DB::table('roles')->where('code', $roleCode)->value('id');
         $permissionIds = DB::table('permissions')
+            ->whereIn('code', $codes)
             ->pluck('id');
 
+        DB::table('role_permissions')
+            ->where('role_id', $roleId)
+            ->whereNotIn('permission_id', $permissionIds)
+            ->delete();
+
         foreach ($permissionIds as $permissionId) {
-            DB::table('role_permissions')
-                ->insertOrIgnore([
-                    'role_id' => $ownerRoleId,
-                    'permission_id' => $permissionId,
-                ]);
+            DB::table('role_permissions')->insertOrIgnore([
+                'role_id' => $roleId,
+                'permission_id' => $permissionId,
+            ]);
         }
     }
 }

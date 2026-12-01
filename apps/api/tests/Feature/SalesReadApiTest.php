@@ -201,6 +201,34 @@ class SalesReadApiTest extends TestCase
             );
     }
 
+    public function test_sales_can_be_filtered_by_exact_client_reference_beyond_first_page(): void
+    {
+        $user = User::factory()->create();
+        $terminal = $this->terminal();
+        $reference = (string) Str::uuid();
+
+        $this->sale($user, $terminal, 'SALE-TARGET', now()->subHour())
+            ->update(['client_reference' => $reference]);
+
+        // Lebih banyak dari satu halaman default (20), dan semuanya lebih baru.
+        foreach (range(1, 25) as $i) {
+            $this->sale($user, $terminal, "SALE-NEW-{$i}")
+                ->update(['client_reference' => (string) Str::uuid()]);
+        }
+
+        $this->actingAs($user)
+            ->getJson("/api/v1/sales?client_reference={$reference}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.sale_number', 'SALE-TARGET')
+            ->assertJsonPath('data.0.client_reference', $reference);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/sales?client_reference='.substr($reference, 0, 8))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
     public function test_sales_can_be_searched_by_sale_number(): void
     {
         $user = User::factory()->create();

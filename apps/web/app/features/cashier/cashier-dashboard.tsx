@@ -21,6 +21,10 @@ import {
   ShoppingBasket,
   Bookmark,
   Barcode,
+  Boxes,
+  ClipboardList,
+  FileUp,
+  Truck,
   X,
 } from "lucide-react";
 import type { CurrentUser } from "~/features/auth/auth.types";
@@ -29,6 +33,17 @@ import { Drafts } from "./drafts";
 import { newDraft, useDrafts, type CashierDraft } from "./draft-store";
 import { History } from "./history";
 import { Payment } from "./payment";
+import { CatalogAdmin } from "./catalog-admin";
+import { CatalogImport } from "./catalog-import";
+import { Purchasing } from "./purchasing";
+import { StockAdjustment } from "./stock-adjustment";
+
+const opsLabels = {
+  pembelian: "Pembelian",
+  stok: "Penyesuaian stok",
+  produk: "Produk & supplier",
+  import: "Import katalog",
+} as const;
 import { Link, useSearchParams } from "react-router";
 import { useToast } from "~/components/toast-provider";
 import "./cashier.css";
@@ -81,6 +96,10 @@ export function CashierDashboard({
   const [active, setActive] = useState(() => readActive(draftKey));
   const { cart, note } = active;
   const viewingDrafts = params.get("view") === "draf";
+  const opsView = (["pembelian", "stok", "produk", "import"] as const).find(
+    (view) => params.get("view") === view,
+  );
+  const onRegister = !history && !paying && !viewingDrafts && !opsView;
   const store = useDrafts(user.id);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -120,7 +139,9 @@ export function CashierDashboard({
       .join("")
       .toUpperCase() || "KS";
 
-  const currentPage = viewingDrafts
+  const currentPage = opsView
+    ? opsLabels[opsView]
+    : viewingDrafts
     ? "Draf transaksi"
     : syncTab
       ? "Antrean sinkronisasi"
@@ -270,9 +291,7 @@ export function CashierDashboard({
           <Link
             to="/dashboard#catalog"
             onClick={() => setMenuOpen(false)}
-            aria-current={
-              !history && !paying && !viewingDrafts ? "page" : undefined
-            }
+            aria-current={onRegister ? "page" : undefined}
           >
             <LayoutDashboard size={16} />
             <span>Meja kasir</span>
@@ -305,6 +324,28 @@ export function CashierDashboard({
               {count}
             </small>
           </Link>
+        </nav>
+
+        <p className="cash-nav-caption">Persediaan &amp; master data</p>
+        <nav aria-label="Navigasi operasional toko" className="cash-nav">
+          {(
+            [
+              ["pembelian", Truck],
+              ["stok", ClipboardList],
+              ["produk", Boxes],
+              ["import", FileUp],
+            ] as const
+          ).map(([view, Icon]) => (
+            <Link
+              key={view}
+              to={`/dashboard?view=${view}`}
+              onClick={() => setMenuOpen(false)}
+              aria-current={opsView === view ? "page" : undefined}
+            >
+              <Icon size={16} />
+              <span>{opsLabels[view]}</span>
+            </Link>
+          ))}
         </nav>
 
         <div className="cash-rail-bottom">
@@ -357,7 +398,7 @@ export function CashierDashboard({
               <i aria-hidden="true" />
               POS aktif
             </span>
-            {!history && !paying && !viewingDrafts && (
+            {onRegister && (
               <a href="#basket" className="cash-section-link">
                 Transaksi aktif ({count})
                 <ArrowDown size={14} aria-hidden="true" />
@@ -367,7 +408,15 @@ export function CashierDashboard({
         </header>
 
         <main id="main-content" className="cash-body">
-          {viewingDrafts ? (
+          {opsView === "pembelian" ? (
+            <Purchasing />
+          ) : opsView === "stok" ? (
+            <StockAdjustment />
+          ) : opsView === "produk" ? (
+            <CatalogAdmin />
+          ) : opsView === "import" ? (
+            <CatalogImport />
+          ) : viewingDrafts ? (
             <Drafts
               drafts={store.drafts}
               hasCart={Object.values(cart).some((q) => q > 0)}

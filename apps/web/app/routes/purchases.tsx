@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   CalendarDays,
@@ -15,19 +16,44 @@ import {
   Truck,
   X,
 } from "lucide-react";
+import { ErrorState } from "~/components/error-state";
+import { LoadingScreen } from "~/components/loading-screen";
 import { SelectMenu } from "~/components/select-menu";
 import { useToast } from "~/components/toast-provider";
-import { downloadExcel } from "~/lib/excel-export";
-import { productMockData } from "~/features/products/product.mock";
+import { useProductsQuery } from "~/features/products/product.queries";
 import { productMaxStock } from "~/features/products/product-stock";
-import {
-  initialPurchases,
-  purchaseTotal,
-  statuses,
-  suppliers,
-  type Purchase,
-} from "~/features/purchases/purchase.mock";
+import { apiAllPages, apiJson } from "~/lib/api";
+import { downloadExcel } from "~/lib/excel-export";
 import "~/features/purchases/purchase.css";
+
+type Purchase = {
+  id: number;
+  purchase_number: string;
+  supplier: { id: number; name: string } | null;
+  supplier_invoice_number: string | null;
+  purchase_date: string;
+  status: "DRAFT" | "RECEIVED";
+  grand_total: number;
+  notes: string | null;
+  created_by: { name: string } | null;
+  received_at: string | null;
+};
+
+type PurchaseDetail = Purchase & {
+  items: {
+    id: number;
+    product: { id: number; name: string } | null;
+    product_unit: { unit: { code: string } | null } | null;
+    qty_ordered: string;
+    qty_received: string;
+    purchase_price: number;
+    line_total: number;
+  }[];
+};
+
+const statusLabels = { DRAFT: "Draf", RECEIVED: "Diterima" } as const;
+// Kelas warna status di purchase.css: 0 = draf, 2 = diterima.
+const statusTone = { DRAFT: 0, RECEIVED: 2 } as const;
 
 const money = (value: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -36,11 +62,14 @@ const money = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value);
 const dateLabel = (value: string) =>
-  new Date(`${value}T12:00:00`).toLocaleDateString("id-ID", {
+  new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString("id-ID", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
+const isoDay = (date: Date) => date.toLocaleDateString("sv-SE");
+const quantity = (value: string) =>
+  Number(value).toLocaleString("id-ID", { maximumFractionDigits: 6 });
 
 export function meta() {
   return [
@@ -54,43 +83,72 @@ export function meta() {
 }
 
 export default function Purchases() {
-  const [purchases] = useState(initialPurchases);
+  const query = useQuery({
+    queryKey: ["purchases"],
+    queryFn: () => apiAllPages<Purchase>("/api/v1/purchases"),
+  });
+  const purchases = query.data ?? [];
+  const products = useProductsQuery().data ?? [];
+  const today = new Date();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [supplier, setSupplier] = useState("all");
   const [dateMode, setDateMode] = useState("all");
-  const [customStart, setCustomStart] = useState("2026-09-20");
-  const [customEnd, setCustomEnd] = useState("2026-10-01");
+  const [customStart, setCustomStart] = useState(() =>
+    isoDay(new Date(today.getFullYear(), today.getMonth(), 1)),
+  );
+  const [customEnd, setCustomEnd] = useState(() => isoDay(today));
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Purchase | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const selected = useQuery({
+    queryKey: ["purchase", selectedId],
+    enabled: selectedId !== null,
+    queryFn: async () =>
+      (await apiJson<{ data: PurchaseDetail }>(`/api/v1/purchases/${selectedId}`))
+        .data,
+  });
   const setNotice = useToast();
   const detail = useRef<HTMLDialogElement>(null);
 
-  const startBound = customStart <= customEnd ? customStart : customEnd;
-  const endBound = customStart <= customEnd ? customEnd : customStart;
+  const suppliers = [
+    ...new Set(purchases.map((item) => item.supplier?.name).filter(Boolean)),
+  ] as string[];
+  const [startBound, endBound] = (() => {
+    if (dateMode === "month")
+      return [isoDay(new Date(today.getFullYear(), today.getMonth(), 1)), isoDay(today)];
+    if (dateMode === "30d")
+      return [isoDay(new Date(today.getTime() - 29 * 86_400_000)), isoDay(today)];
+    if (dateMode === "custom")
+      return customStart <= customEnd
+        ? [customStart, customEnd]
+        : [customEnd, customStart];
+    return ["", "9999-12-31"];
+  })();
+  const term = search.trim().toLocaleLowerCase("id-ID");
   const filtered = purchases.filter((item) => {
-    const inDate =
-      dateMode === "all"
-        ? true
-        : dateMode === "week"
-          ? item.date >= "2026-09-25" && item.date <= "2026-10-01"
-          : dateMode === "month"
-            ? item.date >= "2026-09-01" && item.date <= "2026-09-30"
-            : item.date >= startBound && item.date <= endBound;
+    const day = item.purchase_date.slice(0, 10);
     return (
-      inDate &&
+      day >= startBound &&
+      day <= endBound &&
       (status === "all" || item.status === status) &&
-      (supplier === "all" || item.supplier === supplier) &&
-      `${item.id} ${item.invoiceNo} ${item.supplier} ${item.recordedBy} ${item.lines.map((line) => line.name).join(" ")}`
+      (supplier === "all" || item.supplier?.name === supplier) &&
+      `${item.purchase_number} ${item.supplier_invoice_number ?? ""} ${item.supplier?.name ?? ""} ${item.created_by?.name ?? ""}`
         .toLocaleLowerCase("id-ID")
-        .includes(search.trim().toLocaleLowerCase("id-ID"))
+        .includes(term)
     );
   });
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / 6));
   const currentPage = Math.min(page, pageCount);
   const rows = filtered.slice((currentPage - 1) * 6, currentPage * 6);
-  const active = purchases.filter((item) => item.status !== "Dibatalkan");
+  const loaded = query.isSuccess;
+  const count = (value: Purchase["status"]) =>
+    purchases.filter((item) => item.status === value).length;
+
+  function openDetail(id: number) {
+    setSelectedId(id);
+    detail.current?.showModal();
+  }
 
   const [exporting, setExporting] = useState(false);
   async function exportExcel() {
@@ -101,7 +159,7 @@ export default function Purchases() {
         sheetName: "Pembelian",
         filename: "pembelian-supplier",
         columns: [
-          { title: "Nomor pesanan", width: 20 },
+          { title: "Nomor pesanan", width: 24 },
           { title: "No. Faktur", width: 20 },
           { title: "Tanggal", width: 18, format: "dd mmm yyyy" },
           { title: "Supplier", width: 32 },
@@ -110,13 +168,13 @@ export default function Purchases() {
           { title: "Total pembelian", width: 24, format: '"Rp" #,##0' },
         ],
         rows: filtered.map((item) => [
-          item.id,
-          item.invoiceNo,
-          new Date(`${item.date}T00:00:00Z`),
-          item.supplier,
-          item.recordedBy,
-          item.status,
-          purchaseTotal(item),
+          item.purchase_number,
+          item.supplier_invoice_number ?? "",
+          new Date(`${item.purchase_date.slice(0, 10)}T00:00:00Z`),
+          item.supplier?.name ?? "",
+          item.created_by?.name ?? "",
+          statusLabels[item.status],
+          item.grand_total,
         ]),
       });
       setNotice(`${filtered.length} data pembelian diekspor ke Excel.`);
@@ -155,31 +213,30 @@ export default function Purchases() {
           {
             label: "Total nilai pembelian",
             value: money(
-              active.reduce((sum, item) => sum + purchaseTotal(item), 0),
+              purchases.reduce((sum, item) => sum + item.grand_total, 0),
             ),
-            caption: "Selain pesanan yang dibatalkan",
+            caption: "Seluruh pesanan pembelian",
             icon: ShoppingBag,
             tone: "blue",
           },
           {
             label: "Menunggu penerimaan",
-            value: purchases.filter((item) => item.status === "Dipesan").length,
-            caption: "Sedang dikirim oleh supplier",
+            value: count("DRAFT"),
+            caption: "Belum diterima di gudang",
             icon: Truck,
             tone: "amber",
           },
           {
             label: "Pembelian diterima",
-            value: purchases.filter((item) => item.status === "Diterima")
-              .length,
+            value: count("RECEIVED"),
             caption: "Stok telah diverifikasi kasir",
             icon: CheckCheck,
             tone: "green",
           },
           {
-            label: "Draf dicatat kasir",
-            value: purchases.filter((item) => item.status === "Draf").length,
-            caption: "Menunggu konfirmasi pemesanan",
+            label: "Supplier terlibat",
+            value: suppliers.length,
+            caption: "Pemasok pada riwayat pembelian",
             icon: ReceiptText,
             tone: "violet",
           },
@@ -190,7 +247,7 @@ export default function Purchases() {
             </span>
             <span>
               {label}
-              <strong>{value}</strong>
+              <strong>{loaded ? value : "—"}</strong>
               {caption && <small>{caption}</small>}
             </span>
           </article>
@@ -199,9 +256,9 @@ export default function Purchases() {
 
       <p className="purchase-demo">
         <strong>Catatan Tupoksi:</strong> Input pembelian baru dan penerimaan
-        barang dilakukan oleh <strong>Kasir / Staf Operasional</strong>. Pada
-        dashboard ini, <strong>Owner</strong> dapat mengaudit rincian faktur,
-        memantau harga beli, dan memeriksa kesesuaian kapasitas stok gudang.
+        barang dilakukan oleh <strong>Kasir</strong>. Pada dashboard ini,{" "}
+        <strong>Owner</strong> dapat mengaudit rincian faktur, memantau harga
+        beli, dan memeriksa kesesuaian kapasitas stok gudang.
       </p>
 
       <section className="purchases-panel dashboard-panel" id="purchase-orders">
@@ -209,12 +266,12 @@ export default function Purchases() {
           <div>
             <h2>Riwayat &amp; detail pembelian</h2>
             <p>
-              Filter berdasarkan supplier, rentang tanggal custom, atau klik
-              nomor PO untuk melihat rincian barang &amp; faktur.
+              Filter berdasarkan supplier atau rentang tanggal, lalu klik nomor
+              PO untuk melihat rincian barang &amp; faktur.
             </p>
           </div>
           <span className="purchase-count" role="status">
-            {filtered.length} pesanan
+            {loaded && `${filtered.length} pesanan`}
           </span>
         </div>
 
@@ -224,7 +281,7 @@ export default function Purchases() {
             <input
               type="search"
               aria-label="Cari pembelian"
-              placeholder="Cari nomor PO, no. faktur, supplier, kasir, atau produk…"
+              placeholder="Cari nomor PO, no. faktur, supplier, atau pencatat…"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -252,8 +309,8 @@ export default function Purchases() {
             value={dateMode}
             options={[
               { value: "all", label: "Semua tanggal" },
-              { value: "week", label: "25 Sep – 1 Okt 2026" },
-              { value: "month", label: "September 2026" },
+              { value: "30d", label: "30 hari terakhir" },
+              { value: "month", label: "Bulan ini" },
               { value: "custom", label: "Pilih tanggal (Custom)" },
             ]}
             icon={<CalendarDays size={14} />}
@@ -302,7 +359,7 @@ export default function Purchases() {
           role="group"
           aria-label="Status pembelian"
         >
-          {["all", ...statuses].map((item) => (
+          {(["all", "DRAFT", "RECEIVED"] as const).map((item) => (
             <button
               key={item}
               type="button"
@@ -313,100 +370,102 @@ export default function Purchases() {
                 setPage(1);
               }}
             >
-              {item === "all" ? "Semua pembelian" : item}
-              <span>
-                {
-                  purchases.filter(
-                    (order) => item === "all" || order.status === item,
-                  ).length
-                }
-              </span>
+              {item === "all" ? "Semua pembelian" : statusLabels[item]}
+              {loaded && (
+                <span>{item === "all" ? purchases.length : count(item)}</span>
+              )}
             </button>
           ))}
         </div>
 
-        <div
-          className="purchase-table-wrap"
-          role="region"
-          aria-label="Tabel pesanan pembelian"
-          tabIndex={0}
-        >
-          <table className="purchase-table">
-            <thead>
-              <tr>
-                <th>NO. PESANAN &amp; FAKTUR</th>
-                <th>SUPPLIER &amp; TERMIN</th>
-                <th>TANGGAL &amp; PENCATAT</th>
-                <th>RINCIAN PRODUK</th>
-                <th className="purchase-amount">TOTAL PEMBELIAN</th>
-                <th>STATUS</th>
-                <th>DETAIL</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <button
-                      type="button"
-                      className="purchase-order-link"
-                      aria-label={`Lihat detail pesanan ${item.id}`}
-                      onClick={() => {
-                        setSelected(item);
-                        detail.current?.showModal();
-                      }}
-                    >
-                      {item.id}
-                    </button>
-                    <small>Faktur: {item.invoiceNo}</small>
-                  </td>
-                  <td>
-                    <strong>{item.supplier}</strong>
-                    <small>Termin: {item.paymentTerms}</small>
-                  </td>
-                  <td>
-                    <strong>{dateLabel(item.date)}</strong>
-                    <small>Dicatat: {item.recordedBy}</small>
-                  </td>
-                  <td>
-                    <strong>{item.lines.length} jenis produk</strong>
-                    <small>
-                      {item.lines.reduce((sum, line) => sum + line.quantity, 0)}{" "}
-                      unit barang
-                    </small>
-                  </td>
-                  <td className="purchase-amount">
-                    <strong>{money(purchaseTotal(item))}</strong>
-                  </td>
-                  <td>
-                    <span
-                      className={`purchase-status status-${statuses.indexOf(item.status)}`}
-                    >
-                      <i />
-                      {item.status}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="purchase-row-action"
-                      aria-label={`Lihat detail pesanan ${item.id}`}
-                      onClick={() => {
-                        setSelected(item);
-                        detail.current?.showModal();
-                      }}
-                    >
-                      <Eye size={13} />
-                      Lihat detail
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {query.isPending && <LoadingScreen />}
+        {query.isError && (
+          <ErrorState
+            title="Pembelian belum dapat dimuat"
+            description="Silakan periksa koneksi dan coba kembali."
+            onRetry={() => void query.refetch()}
+            isRetrying={query.isFetching}
+          />
+        )}
 
-        {rows.length === 0 && (
+        {loaded && rows.length > 0 && (
+          <div
+            className="purchase-table-wrap"
+            role="region"
+            aria-label="Tabel pesanan pembelian"
+            tabIndex={0}
+          >
+            <table className="purchase-table">
+              <thead>
+                <tr>
+                  <th>NO. PESANAN &amp; FAKTUR</th>
+                  <th>SUPPLIER</th>
+                  <th>TANGGAL &amp; PENCATAT</th>
+                  <th>PENERIMAAN</th>
+                  <th className="purchase-amount">TOTAL PEMBELIAN</th>
+                  <th>STATUS</th>
+                  <th>DETAIL</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <button
+                        type="button"
+                        className="purchase-order-link"
+                        aria-label={`Lihat detail pesanan ${item.purchase_number}`}
+                        onClick={() => openDetail(item.id)}
+                      >
+                        {item.purchase_number}
+                      </button>
+                      <small>Faktur: {item.supplier_invoice_number || "—"}</small>
+                    </td>
+                    <td>
+                      <strong>{item.supplier?.name ?? "—"}</strong>
+                    </td>
+                    <td>
+                      <strong>{dateLabel(item.purchase_date)}</strong>
+                      <small>Dicatat: {item.created_by?.name ?? "—"}</small>
+                    </td>
+                    <td>
+                      <strong>
+                        {item.received_at ? dateLabel(item.received_at) : "—"}
+                      </strong>
+                      <small>
+                        {item.received_at ? "Barang diterima" : "Belum diterima"}
+                      </small>
+                    </td>
+                    <td className="purchase-amount">
+                      <strong>{money(item.grand_total)}</strong>
+                    </td>
+                    <td>
+                      <span
+                        className={`purchase-status status-${statusTone[item.status]}`}
+                      >
+                        <i />
+                        {statusLabels[item.status]}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="purchase-row-action"
+                        aria-label={`Lihat detail pesanan ${item.purchase_number}`}
+                        onClick={() => openDetail(item.id)}
+                      >
+                        <Eye size={13} />
+                        Lihat detail
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {loaded && rows.length === 0 && (
           <div className="purchase-empty">
             <Search size={26} />
             <h3>Pembelian tidak ditemukan</h3>
@@ -457,19 +516,21 @@ export default function Purchases() {
         </div>
       </section>
 
-      {/* Dialog Detail Pembelian (Read-Only Owner Audit View) */}
       <dialog
         ref={detail}
         className="purchase-dialog"
         aria-labelledby="purchase-detail-title"
+        onClose={() => setSelectedId(null)}
       >
-        {selected && (
+        {selectedId !== null && (
           <>
             <header>
               <div>
                 <p>DETAIL PEMBELIAN &amp; FAKTUR SUPPLIER</p>
                 <h2 id="purchase-detail-title">
-                  {selected.id} · {selected.invoiceNo}
+                  {selected.data
+                    ? `${selected.data.purchase_number} · ${selected.data.supplier_invoice_number || "Tanpa faktur"}`
+                    : "Memuat detail…"}
                 </h2>
               </div>
               <button
@@ -481,75 +542,90 @@ export default function Purchases() {
               </button>
             </header>
 
-            <div className="purchase-detail-meta">
-              <div>
-                <strong>{selected.supplier}</strong>
-                <small>
-                  Tanggal: {dateLabel(selected.date)} · Dicatat oleh:{" "}
-                  {selected.recordedBy} · Termin: {selected.paymentTerms}
-                </small>
-              </div>
-              <span
-                className={`purchase-status status-${statuses.indexOf(selected.status)}`}
-              >
-                <FileCheck2 size={13} />
-                {selected.status}
-              </span>
-            </div>
-
-            <div className="purchase-detail-list">
-              {selected.lines.map((line, index) => {
-                const productRef = productMockData.find(
-                  (p) => p.id === line.productId,
-                );
-                const maxCap = productRef ? productMaxStock(productRef) : null;
-                return (
-                  <div className="purchase-detail-line" key={index}>
-                    <Package size={17} />
-                    <span>
-                      <strong>{line.name}</strong>
-                      <small>
-                        {line.quantity} unit × {money(line.price)}
-                        {productRef
-                          ? ` · Stok gudang saat ini: ${productRef.stock}/${maxCap} ${productRef.unit || "PCS"}`
-                          : ""}
-                      </small>
-                    </span>
-                    <b>{money(line.quantity * line.price)}</b>
-                  </div>
-                );
-              })}
-            </div>
-
-            {selected.note && (
-              <p className="purchase-detail-note">
-                <strong>Catatan Kasir / Surat Jalan:</strong> {selected.note}
-              </p>
+            {selected.isPending && <LoadingScreen />}
+            {selected.isError && (
+              <ErrorState
+                title="Detail pembelian belum dapat dimuat"
+                onRetry={() => void selected.refetch()}
+                isRetrying={selected.isFetching}
+              />
             )}
+            {selected.data && (
+              <>
+                <div className="purchase-detail-meta">
+                  <div>
+                    <strong>{selected.data.supplier?.name ?? "—"}</strong>
+                    <small>
+                      Tanggal: {dateLabel(selected.data.purchase_date)} · Dicatat
+                      oleh: {selected.data.created_by?.name ?? "—"}
+                    </small>
+                  </div>
+                  <span
+                    className={`purchase-status status-${statusTone[selected.data.status]}`}
+                  >
+                    <FileCheck2 size={13} />
+                    {statusLabels[selected.data.status]}
+                  </span>
+                </div>
 
-            <footer>
-              <span>
-                Total nilai pembelian
-                <strong>{money(purchaseTotal(selected))}</strong>
-              </span>
-              <div className="purchases-actions">
-                <button
-                  type="button"
-                  className="purchase-button secondary"
-                  onClick={() => window.print()}
-                >
-                  <Printer size={14} />
-                  Cetak bukti PO
-                </button>
-                <button
-                  type="button"
-                  className="purchase-button primary"
-                  onClick={() => detail.current?.close()}
-                >
-                  Tutup detail
-                </button>
-              </div>
-            </footer>
+                <div className="purchase-detail-list">
+                  {selected.data.items.map((line) => {
+                    const product = products.find(
+                      (item) => item.id === line.product?.id,
+                    );
+                    const unit = line.product_unit?.unit?.code ?? "unit";
+                    return (
+                      <div className="purchase-detail-line" key={line.id}>
+                        <Package size={17} />
+                        <span>
+                          <strong>{line.product?.name ?? "—"}</strong>
+                          <small>
+                            {quantity(line.qty_ordered)} {unit} ×{" "}
+                            {money(line.purchase_price)} · diterima{" "}
+                            {quantity(line.qty_received)} {unit}
+                            {product
+                              ? ` · Stok gudang saat ini: ${product.stock}/${productMaxStock(product)} ${product.unit || "PCS"}`
+                              : ""}
+                          </small>
+                        </span>
+                        <b>{money(line.line_total)}</b>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {selected.data.notes && (
+                  <p className="purchase-detail-note">
+                    <strong>Catatan Kasir / Surat Jalan:</strong>{" "}
+                    {selected.data.notes}
+                  </p>
+                )}
+
+                <footer>
+                  <span>
+                    Total nilai pembelian
+                    <strong>{money(selected.data.grand_total)}</strong>
+                  </span>
+                  <div className="purchases-actions">
+                    <button
+                      type="button"
+                      className="purchase-button secondary"
+                      onClick={() => window.print()}
+                    >
+                      <Printer size={14} />
+                      Cetak bukti PO
+                    </button>
+                    <button
+                      type="button"
+                      className="purchase-button primary"
+                      onClick={() => detail.current?.close()}
+                    >
+                      Tutup detail
+                    </button>
+                  </div>
+                </footer>
+              </>
+            )}
           </>
         )}
       </dialog>
