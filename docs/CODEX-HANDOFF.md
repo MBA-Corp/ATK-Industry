@@ -1,5 +1,12 @@
 # Backend checkpoint
 
+## Regression security audit, 1 December 2026
+
+- Branch `integration/backend-release`; Git identity `btrndaffarel <220480182+btrndaffarel@users.noreply.github.com>`. No migrations or other WIP.
+- Updated the locked Symfony HTTP kernel, mailer and routing packages to 7.4.24, plus their required HTTP foundation dependency to 7.4.25, to fix the five advisories in [regression run 46486723071](https://github.com/MBA-Corp/ATK-Industry/actions/runs/46486723071).
+- Docker Composer validation, locked platform checks and audit passed. The full isolated run could not install dependencies because GitHub archive downloads failed authentication; SQLite, MySQL, Pint and the contract check were not rerun.
+- Next: rerun `docker compose -p atk-ci -f compose.test.yaml up --build --abort-on-container-exit --exit-code-from api-test --attach api-test`, followed by `docker compose -p atk-ci -f compose.test.yaml down`, in an environment with access to the package archives.
+
 Updated 26 November 2026, Asia/Jakarta.
 
 ## Current state
