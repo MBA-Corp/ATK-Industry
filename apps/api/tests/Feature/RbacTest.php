@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\RbacSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -17,13 +18,13 @@ class RbacTest extends TestCase
     public function test_seeder_makes_cashier_operator_and_owner_monitor_only(): void
     {
         Role::create(['name' => 'Manager', 'code' => 'manager']);
-        $this->seed(\Database\Seeders\RbacSeeder::class);
+        $this->seed(RbacSeeder::class);
         // Seeder kedua mensimulasikan database lama yang owner-nya masih punya izin tulis.
         $ownerId = Role::where('code', 'owner')->value('id');
         Role::find($ownerId)->permissions()->syncWithoutDetaching(
             Permission::where('code', 'product.create')->pluck('id')
         );
-        $this->seed(\Database\Seeders\RbacSeeder::class);
+        $this->seed(RbacSeeder::class);
 
         $cashier = User::factory()->create();
         $cashier->roles()->attach(Role::where('code', 'cashier')->value('id'));
