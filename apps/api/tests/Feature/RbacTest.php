@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -184,52 +185,27 @@ class RbacTest extends TestCase
         );
     }
 
-    public function test_duplicate_permissions_are_not_returned_twice(): void
+    public function test_each_role_has_one_account_and_each_account_one_role(): void
     {
-        $user = User::factory()->create();
+        $owner = Role::create(['name' => 'Owner', 'code' => 'owner']);
+        $cashier = Role::create(['name' => 'Kasir', 'code' => 'cashier']);
 
-        $owner = Role::create([
-            'name' => 'Owner',
-            'code' => 'owner',
-        ]);
+        $ownerUser = User::factory()->create();
+        $ownerUser->roles()->attach($owner->id);
 
-        $manager = Role::create([
-            'name' => 'Manager',
-            'code' => 'manager',
-        ]);
+        try {
+            $ownerUser->roles()->attach($cashier->id);
+            $this->fail('Satu akun tidak boleh punya dua role.');
+        } catch (QueryException) {
+        }
 
-        $permission = Permission::create([
-            'name' => 'View Product',
-            'code' => 'product.view',
-        ]);
+        try {
+            User::factory()->create()->roles()->attach($owner->id);
+            $this->fail('Satu role tidak boleh dipakai dua akun.');
+        } catch (QueryException) {
+        }
 
-        $owner->permissions()->attach($permission->id);
-        $manager->permissions()->attach($permission->id);
-
-        $user->roles()->attach([
-            $owner->id,
-            $manager->id,
-        ]);
-
-        $response = $this
-            ->actingAs($user)
-            ->getJson('/api/v1/me');
-
-        $response
-            ->assertOk()
-            ->assertJsonCount(
-                2,
-                'data.user.roles'
-            )
-            ->assertJsonCount(
-                1,
-                'data.user.permissions'
-            );
-
-        $this->assertSame(
-            ['product.view'],
-            $response->json('data.user.permissions')
-        );
+        $this->assertDatabaseCount('user_roles', 1);
     }
 
     public function test_user_with_permission_can_access_protected_route(): void
