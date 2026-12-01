@@ -201,6 +201,6 @@ Route::prefix('v1')->group(function () {
             'show',
         ]);
         Route::get('/terminals', [TerminalController::class, 'index']);
-        Route::post('/terminals', [TerminalController::class, 'store']);
+        Route::post('/terminals', [TerminalController::class, 'store'])->middleware('permission:terminal.create');
     });
 });

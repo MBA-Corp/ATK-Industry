@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\Terminal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -11,6 +13,29 @@ use Tests\TestCase;
 class TerminalApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function userWithPermission(string $code): User
+    {
+        $user = User::factory()->create();
+        $role = Role::create(['name' => 'Kasir', 'code' => 'cashier']);
+        $permission = Permission::create(['name' => $code, 'code' => $code]);
+        $role->permissions()->attach($permission->id);
+        $user->roles()->attach($role->id);
+
+        return $user;
+    }
+
+    public function test_user_without_permission_cannot_register_terminal(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->postJson('/api/v1/terminals', [
+                'terminal_uuid' => Str::uuid()->toString(),
+                'name' => 'Kasir Liar',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('terminals', 0);
+    }
 
     public function test_authenticated_user_can_list_terminals(): void
     {
@@ -43,9 +68,9 @@ class TerminalApiTest extends TestCase
             );
     }
 
-    public function test_authenticated_user_can_register_terminal(): void
+    public function test_user_with_permission_can_register_terminal(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithPermission('terminal.create');
 
         $terminalUuid = Str::uuid()->toString();
 
@@ -90,7 +115,7 @@ class TerminalApiTest extends TestCase
 
     public function test_terminal_uuid_must_be_valid_uuid(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithPermission('terminal.create');
 
         $response = $this
             ->actingAs($user)
@@ -108,7 +133,7 @@ class TerminalApiTest extends TestCase
 
     public function test_terminal_uuid_must_be_unique(): void
     {
-        $user = User::factory()->create();
+        $user = $this->userWithPermission('terminal.create');
 
         $terminalUuid = Str::uuid()->toString();
 

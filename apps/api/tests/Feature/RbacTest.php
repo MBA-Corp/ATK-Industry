@@ -13,6 +13,33 @@ class RbacTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_seeder_makes_cashier_operator_and_owner_monitor_only(): void
+    {
+        Role::create(['name' => 'Manager', 'code' => 'manager']);
+        $this->seed(\Database\Seeders\RbacSeeder::class);
+        // Seeder kedua mensimulasikan database lama yang owner-nya masih punya izin tulis.
+        $ownerId = Role::where('code', 'owner')->value('id');
+        Role::find($ownerId)->permissions()->syncWithoutDetaching(
+            Permission::where('code', 'product.create')->pluck('id')
+        );
+        $this->seed(\Database\Seeders\RbacSeeder::class);
+
+        $cashier = User::factory()->create();
+        $cashier->roles()->attach(Role::where('code', 'cashier')->value('id'));
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerId);
+
+        $this->assertSame(['cashier', 'owner'], Role::orderBy('code')->pluck('code')->all());
+        foreach (Permission::where('code', '!=', 'company_profile.update')->pluck('code') as $code) {
+            $this->assertTrue($cashier->hasPermission($code), $code);
+        }
+        $this->assertFalse($cashier->hasPermission('company_profile.update'));
+        $this->assertTrue($owner->hasPermission('purchase.invoice.view'));
+        $this->assertTrue($owner->hasPermission('company_profile.update'));
+        $this->assertFalse($owner->hasPermission('product.create'));
+        $this->assertFalse($owner->hasPermission('sale.create'));
+    }
+
     public function test_user_can_have_roles(): void
     {
         $user = User::factory()->create();
